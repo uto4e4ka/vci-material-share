@@ -1,5 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/react";
 import { createKcPageStory } from "../KcPageStory";
+import "../styles/login.css"
+
 
 const { KcPageStory } = createKcPageStory({ pageId: "login.ftl" });
 
