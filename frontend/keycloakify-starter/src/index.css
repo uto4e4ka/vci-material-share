@@ -1,0 +1,21 @@
+@import "tailwindcss";
+
+body.kcBodyClass {
+        @apply bg-none bg-no-repeat bg-center bg-fixed;
+        @apply bg-white
+}
+body.kcBodyClass {
+@apply bg-white
+}
+.kcFormCardClass{
+    @apply rounded-2xl border-none 
+}
+.kcInfoAreaWrapperClass{
+    @apply bg-amber-300
+}
+.kcButtonPrimaryClass{
+    @apply bg-green-600! text-white!;
+}
+.kcInfoAreaWrapperClass{
+    @apply rounded-b-2xl
+}
