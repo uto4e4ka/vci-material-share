@@ -1,13 +1,1 @@
 @import "tailwindcss";
-body.kcBodyClass {
-@apply bg-white
-}
-.kcFormCardClass{
-    @apply rounded-2xl border-none 
-}
-.kcInfoAreaWrapperClass{
-    @apply bg-amber-300
-}
-.kcButtonPrimaryClass{
-    @apply bg-green-600!;
-}
