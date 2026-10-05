@@ -1,4 +1,4 @@
-package com.vci_material_share.vci_material_share.exception;
+package com.vci_material_share.vci_material_share.common.exception;
 
 import java.util.UUID;
 
