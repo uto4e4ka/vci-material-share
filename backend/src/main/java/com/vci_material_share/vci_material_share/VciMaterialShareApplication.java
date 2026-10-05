@@ -9,5 +9,4 @@ public class VciMaterialShareApplication {
 	public static void main(String[] args) {
 		SpringApplication.run(VciMaterialShareApplication.class, args);
 	}
-
 }
