@@ -10,7 +10,7 @@ spring:
   jpa:
     database: postgresql
     hibernate:
-      ddl-auto: none #вернуть validate потом
+      ddl-auto: validate #none #вернуть validate потом чтобы чекнуть как созданы JPA
     show-sql: false
     properties:
       hibernate:

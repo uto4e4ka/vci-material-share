@@ -7,6 +7,7 @@ import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
+import java.time.OffsetDateTime;
 import java.util.UUID;
 
 @Table(name="users")
@@ -29,4 +30,23 @@ public class User {
     @Enumerated(EnumType.STRING)
     private UserRole role = UserRole.BOTH;
 
+    @Column(name="phone", unique=true)
+    private String phone;
+
+    @Column(name="email", unique = true)
+    private String email;
+
+    @Column(name="full_name")
+    private String fullName;
+
+    @Column(name="company_name")
+    private String companyName;
+
+    @Column(name="created_at")
+    @Builder.Default
+    private OffsetDateTime createdAt = OffsetDateTime.now();
+
+    @Column(name="updated_at")
+    @Builder.Default
+    private OffsetDateTime updatedAt = OffsetDateTime.now();
 }
