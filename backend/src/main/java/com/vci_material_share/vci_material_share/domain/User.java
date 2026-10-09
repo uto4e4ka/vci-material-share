@@ -22,8 +22,8 @@ public class User {
     @Builder.Default
     private UUID id = UUID.randomUUID();
 
-    @Column(name="keycloack_id", nullable = false, unique = true)
-    private UUID keycloackId;
+    @Column(name="keycloak_id", nullable = false, unique = true)
+    private UUID keycloakId;
 
     @Column(name="role", nullable = false)
     @Builder.Default
