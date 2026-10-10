@@ -1,11 +1,12 @@
 import { useState, useEffect } from 'react';
+import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
+import { NavigationMenu } from './components/NavigationMenu';
 import { Header } from './components/Header';
 import { Sidebar } from './components/Sidebar';
 import { Map } from './components/Map';
 import { MOCK_MATERIALS, type Material } from './data/mockMaterials';
 
-const DEFAULT_CENTER = { lat: 55.751244, lng: 37.618423 };
-
+// Вспомогательная функция расчета расстояния
 function getDistanceFromLatLonInKm(lat1: number, lon1: number, lat2: number, lon2: number) {
   const R = 6371;
   const dLat = ((lat2 - lat1) * Math.PI) / 180;
@@ -20,7 +21,10 @@ function getDistanceFromLatLonInKm(lat1: number, lon1: number, lat2: number, lon
   return R * c;
 }
 
-function App() {
+const DEFAULT_CENTER = { lat: 55.751244, lng: 37.618423 };
+
+// Страница с Картой и Фильтрами
+const MapPage = () => {
   const [userCenter, setUserCenter] = useState(DEFAULT_CENTER);
   const [locationName, setLocationName] = useState('Москва');
   const [isLocating, setIsLocating] = useState(false);
@@ -55,21 +59,6 @@ function App() {
       (error) => {
         setIsLocating(false);
         console.warn('Ошибка геолокации:', error);
-
-        switch (error.code) {
-          case error.PERMISSION_DENIED:
-            alert('Браузер блокирует доступ к геолокации. На локальных IP (192.168.x.x) геолокация запрещена политикой безопасности браузеров. Откройте через http://localhost:5173');
-            break;
-          case error.POSITION_UNAVAILABLE:
-            alert('Информация о местоположении недоступна.');
-            break;
-          case error.TIMEOUT:
-            alert('Превышено время ожидания ответа геолокации.');
-            break;
-          default:
-            alert('Не удалось определить местоположение.');
-            break;
-        }
       },
       {
         enableHighAccuracy: true,
@@ -120,7 +109,7 @@ function App() {
   });
 
   return (
-    <div className="flex flex-col h-screen w-screen overflow-hidden">
+    <div className="flex flex-col h-full w-full overflow-hidden">
       <Header />
       <div className="flex flex-1 overflow-hidden">
         <Sidebar
@@ -148,6 +137,45 @@ function App() {
       </div>
     </div>
   );
-}
+};
 
-export default App;
+// Заглушки для функционала
+const HomePage = () => <div className="p-8"><h1 className="text-2xl font-bold">Главная страница</h1></div>;
+const PlanningPage = () => <div className="p-8"><h1 className="text-2xl font-bold">Планирование</h1></div>;
+const DirectoryPage = () => <div className="p-8"><h1 className="text-2xl font-bold">Справочник</h1></div>;
+const CreateLotPage = () => <div className="p-8"><h1 className="text-2xl font-bold">Создание лота</h1></div>;
+const OrganizationsPage = () => <div className="p-8"><h1 className="text-2xl font-bold">Организации</h1></div>;
+const MyLotsPage = () => <div className="p-8"><h1 className="text-2xl font-bold">Мои лоты</h1></div>;
+const BookingsPage = () => <div className="p-8"><h1 className="text-2xl font-bold">Бронирования</h1></div>;
+const NotFoundPage = () => (
+  <div className="p-8">
+    <h1 className="text-2xl font-bold text-red-600">404 — Страница не найдена</h1>
+    <p className="text-gray-600 mt-2">К сожалению, запрашиваемый раздел не существует.</p>
+  </div>
+);
+
+// Главный компонент приложения
+export default function App() {
+  return (
+    <BrowserRouter>
+      <div className="flex min-h-screen">
+        <NavigationMenu />
+        <main className="flex-1 ml-[72px]">
+          <Routes>
+            <Route path="/" element={<HomePage />} />
+            <Route path="/map" element={<MapPage />} />
+            <Route path="/planning" element={<PlanningPage />} />
+            <Route path="/directory" element={<DirectoryPage />} />
+            <Route path="/create-lot" element={<CreateLotPage />} />
+            <Route path="/organizations" element={<OrganizationsPage />} />
+            <Route path="/my-lots" element={<MyLotsPage />} />
+            <Route path="/bookings" element={<BookingsPage />} />
+
+            <Route path="/404" element={<NotFoundPage />} />
+            <Route path="*" element={<Navigate to="/404" replace />} />
+          </Routes>
+        </main>
+      </div>
+    </BrowserRouter>
+  );
+}
