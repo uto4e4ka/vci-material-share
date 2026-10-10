@@ -4,15 +4,9 @@ import com.vci_material_share.vci_material_share.domain.enum_custom.DealStatus;
 import com.vci_material_share.vci_material_share.domain.enum_custom.PickupMethod;
 import com.vci_material_share.vci_material_share.domain.enum_custom.Unit;
 import jakarta.persistence.*;
-import jakarta.validation.constraints.AssertTrue;
 import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.PositiveOrZero;
 import lombok.*;
-import jakarta.persistence.*;
-import org.antlr.v4.runtime.misc.NotNull;
-import org.hibernate.annotations.Check;
-import org.springframework.beans.factory.annotation.Value;
-import org.springframework.context.annotation.Conditional;
 
 import java.math.BigDecimal;
 import java.time.OffsetDateTime;
@@ -23,7 +17,6 @@ import java.util.UUID;
         @CheckConstraint(name="chk_deals_buyer_not_seller",
                 constraint = "buyer_id <> seller_id"),
         @CheckConstraint(name="chk_deals_completed_at", constraint = "(status = 'completed' AND completed_at IS NOT NULL) OR (status <> 'completed' AND completed_at IS NULL)")})
-//@Table(name="deals")
 @Entity
 @Data
 @Builder

@@ -1,7 +1,6 @@
 package com.vci_material_share.vci_material_share.domain;
 
 import jakarta.persistence.*;
-import liquibase.datatype.core.SmallIntType;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
