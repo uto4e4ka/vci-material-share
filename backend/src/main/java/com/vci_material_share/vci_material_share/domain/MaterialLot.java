@@ -85,7 +85,6 @@ public class MaterialLot {
     @Column(name="location", nullable = false)
     @JdbcTypeCode(SqlTypes.GEOGRAPHY)
     private Point location;
-    //private Coordinates location;
 
     @Column(name="storage_conditions")
     private String storageConditions;
