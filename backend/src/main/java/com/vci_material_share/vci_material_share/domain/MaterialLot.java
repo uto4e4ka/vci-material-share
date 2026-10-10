@@ -9,11 +9,7 @@ import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 import org.hibernate.annotations.JdbcTypeCode;
-import org.hibernate.annotations.Type;
 import org.hibernate.type.SqlTypes;
-import org.locationtech.jts.geom.Coordinate;
-import org.locationtech.jts.geom.Coordinates;
-import org.locationtech.jts.geom.Geometry;
 import org.locationtech.jts.geom.Point;
 
 import java.math.BigDecimal;
@@ -21,14 +17,11 @@ import java.time.OffsetDateTime;
 import java.util.UUID;
 
 @Table(name="material_lots",
-        check =
-                {
-                        @CheckConstraint(name="chk_lots_dimensions_non_negative",
-                                constraint = "((length_cm IS NULL OR length_cm >= 0) AND (width_cm IS NULL OR width_cm >= 0) AND (height_cm IS NULL OR height_cm >= 0) AND (weight_kg IS NULL OR weight_kg >= 0) AND (volume_m3 IS NULL OR volume_m3 >= 0))"),
-                        @CheckConstraint(name="chk_lots_published_at",
-                                constraint = "((status = 'draft' AND published_at IS NULL) OR (status <> 'draft' AND published_at IS NOT NULL))")
-                })
-//@Table(name="material_lots")
+        check = {
+        @CheckConstraint(name="chk_lots_dimensions_non_negative",
+                constraint = "((length_cm IS NULL OR length_cm >= 0) AND (width_cm IS NULL OR width_cm >= 0) AND (height_cm IS NULL OR height_cm >= 0) AND (weight_kg IS NULL OR weight_kg >= 0) AND (volume_m3 IS NULL OR volume_m3 >= 0))"),
+        @CheckConstraint(name="chk_lots_published_at",
+                constraint = "((status = 'draft' AND published_at IS NULL) OR (status <> 'draft' AND published_at IS NOT NULL))")})
 @Entity
 @Data
 @Builder
