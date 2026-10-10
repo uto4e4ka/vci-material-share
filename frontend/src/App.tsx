@@ -5,6 +5,7 @@ import { Header } from './components/Header';
 import { Sidebar } from './components/Sidebar';
 import { Map } from './components/Map';
 import { MOCK_MATERIALS, type Material } from './data/mockMaterials';
+import { HomePage } from './pages/HomePage';
 
 // Вспомогательная функция расчета расстояния
 function getDistanceFromLatLonInKm(lat1: number, lon1: number, lat2: number, lon2: number) {
@@ -140,7 +141,6 @@ const MapPage = () => {
 };
 
 // Заглушки для функционала
-const HomePage = () => <div className="p-8"><h1 className="text-2xl font-bold">Главная страница</h1></div>;
 const PlanningPage = () => <div className="p-8"><h1 className="text-2xl font-bold">Планирование</h1></div>;
 const DirectoryPage = () => <div className="p-8"><h1 className="text-2xl font-bold">Справочник</h1></div>;
 const CreateLotPage = () => <div className="p-8"><h1 className="text-2xl font-bold">Создание лота</h1></div>;
