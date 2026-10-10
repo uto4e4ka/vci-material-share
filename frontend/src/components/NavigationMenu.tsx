@@ -7,6 +7,7 @@ import planningIcon from '../assets/planning.png';
 import mapIcon from '../assets/map.png';
 import directoryIcon from '../assets/directory.png';
 
+// Иконка-логотип для шапки и свернутого состояния
 import logoIcon from '../assets/logo_main.png';
 
 export const NavigationMenu: React.FC = () => {
@@ -28,16 +29,18 @@ export const NavigationMenu: React.FC = () => {
       }`}
     >
       <div className="flex-1 overflow-y-auto overflow-x-hidden">
-        {/* Логотип MaterialShare */}
-        <div className="h-16 flex items-center px-5 border-b border-gray-100">
-          <div className="flex items-center gap-3 min-w-max">
-            <img 
-              src={logoIcon} 
-              alt="MaterialShare Logo" 
-              className="w-8 h-8 object-contain shrink-0" 
-            />
+        <div className="h-12 flex items-center px-[12px] my-3">
+          <div className="flex items-center gap-2 min-w-max">
+            <div className="w-12 h-12 flex items-center justify-center shrink-0">
+              <img 
+                src={logoIcon} 
+                alt="MaterialShare Logo" 
+                className="w-11 h-11 object-contain" 
+              />
+            </div>
+            
             <span
-              className={`font-semibold text-lg text-gray-800 transition-opacity duration-200 ${
+              className={`font-semibold text-xl text-gray-900 tracking-tight whitespace-nowrap transition-opacity duration-200 ${
                 isHovered ? 'opacity-100' : 'opacity-0 w-0 pointer-events-none'
               }`}
             >
@@ -46,23 +49,27 @@ export const NavigationMenu: React.FC = () => {
           </div>
         </div>
 
-        {/* Пункты меню по макету */}
-        <nav className="p-3 space-y-1">
+        {/* Пункты меню */}
+        <nav className="p-[12px] space-y-1">
           {navItems.map((item) => (
             <NavLink
               key={item.to}
               to={item.to}
               className={({ isActive }) =>
-                `flex items-center h-12 px-3 rounded-xl transition-colors min-w-max ${
+                `flex items-center h-12 px-0 rounded-xl transition-colors min-w-max ${
                   isActive
                     ? 'bg-emerald-50 text-emerald-600 font-medium'
                     : 'text-gray-700 hover:bg-gray-50'
                 }`
               }
             >
-              <img src={item.icon} alt={item.label} className="w-6 h-6 object-contain shrink-0" />
+              {/* Обертка иконки меню: w-12 h-12 */}
+              <div className="w-12 h-12 flex items-center justify-center shrink-0">
+                <img src={item.icon} alt={item.label} className="w-6 h-6 object-contain" />
+              </div>
+              
               <span
-                className={`ml-4 text-base whitespace-nowrap transition-opacity duration-200 ${
+                className={`ml-2 text-base whitespace-nowrap transition-opacity duration-200 ${
                   isHovered ? 'opacity-100' : 'opacity-0 w-0 pointer-events-none'
                 }`}
               >
