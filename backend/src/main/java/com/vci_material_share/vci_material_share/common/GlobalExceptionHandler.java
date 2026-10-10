@@ -7,7 +7,9 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 
 import com.vci_material_share.vci_material_share.common.exception.BusinessException;
 import com.vci_material_share.vci_material_share.common.exception.InvalidEnumValueException;
+import com.vci_material_share.vci_material_share.common.exception.KeycloakError;
 import com.vci_material_share.vci_material_share.common.exception.NotFoundException;
+import com.vci_material_share.vci_material_share.common.exception.ValidationException;
 import com.vci_material_share.vci_material_share.common.response.ErrorResponse;
 
 @RestControllerAdvice
@@ -35,5 +37,22 @@ public class GlobalExceptionHandler {
                 .body(new ErrorResponse(
                         "BUSINESS_ERROR",
                         ex.getMessage()));
+    }
+
+    @ExceptionHandler(ValidationException.class)
+    public ResponseEntity<ErrorResponse> handleUserExists(RuntimeException ex) {
+        return ResponseEntity.status(HttpStatus.CONFLICT)
+                .body(new ErrorResponse(
+                        "VALIDATION_ERROR",
+                        ex.getMessage()));
+    }
+
+    @ExceptionHandler(KeycloakError.class)
+    public ResponseEntity<ErrorResponse> handleKeycloakError(RuntimeException ex) {
+        return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+                .body(new ErrorResponse(
+                        "KEYCLOAK_ERROR",
+                        ex.getMessage()
+        ));
     }
 }

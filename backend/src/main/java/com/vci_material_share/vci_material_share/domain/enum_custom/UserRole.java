@@ -1,5 +1,25 @@
 package com.vci_material_share.vci_material_share.domain.enum_custom;
 
+import com.vci_material_share.vci_material_share.common.exception.InvalidEnumValueException;
+
+import jakarta.persistence.EnumeratedValue;
+import lombok.AllArgsConstructor;
+
+@AllArgsConstructor
 public enum UserRole {
-    SELLER, BUYER, BOTH, ADMIN
+    SELLER("seller"),
+    BUYER("buyer"),
+    BOTH("both"),
+    ADMIN("admin");
+
+    @EnumeratedValue
+    private final String databaseValue;
+
+    public static UserRole fromString(String value) {
+        try {
+            return valueOf(value);
+        } catch (IllegalArgumentException | NullPointerException ex) {
+            throw new InvalidEnumValueException(UserRole.class.getSimpleName(), value);
+        }
+    }
 }
