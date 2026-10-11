@@ -25,8 +25,6 @@ public class SecurityConfig {
                 .csrf(csrf -> csrf.disable());
 
         http.exceptionHandling(e -> e.authenticationEntryPoint((req, res, ex) -> {
-            System.out.println("401 on " + req.getMethod() + " " + req.getRequestURI()
-                    + " authHeader=" + req.getHeader("Authorization"));
             res.sendError(401);
         }));
 

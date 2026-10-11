@@ -12,6 +12,9 @@ import java.math.BigDecimal;
 import java.time.OffsetDateTime;
 import java.util.UUID;
 
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
+
 @Table(name = "deals",
         check = {
         @CheckConstraint(name="chk_deals_buyer_not_seller",
@@ -43,6 +46,7 @@ public class Deal {
     @Column(name="status", nullable = false)
     @Builder.Default
     @Enumerated(EnumType.STRING)
+    @JdbcTypeCode(SqlTypes.NAMED_ENUM)
     private DealStatus status = DealStatus.REQUESTED;
 
     @Positive
@@ -51,6 +55,7 @@ public class Deal {
 
     @Column(name="unit", nullable = false)
     @Enumerated(EnumType.STRING)
+    @JdbcTypeCode(SqlTypes.NAMED_ENUM)
     private Unit unit;
 
     @PositiveOrZero
@@ -59,6 +64,7 @@ public class Deal {
 
     @Column(name="pickup_method", nullable = false)
     @Enumerated(EnumType.STRING)
+    @JdbcTypeCode(SqlTypes.NAMED_ENUM)
     private PickupMethod pickupMethod;
 
     @Column(name="scheduled_at")
