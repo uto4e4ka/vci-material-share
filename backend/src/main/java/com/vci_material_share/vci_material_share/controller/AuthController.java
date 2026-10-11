@@ -11,6 +11,7 @@ import com.vci_material_share.vci_material_share.dto.auth.RegisterRequest;
 import com.vci_material_share.vci_material_share.dto.auth.RegisterResponse;
 import com.vci_material_share.vci_material_share.service.RegistrationService;
 
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 
 @RestController 
@@ -21,7 +22,7 @@ public class AuthController {
 
     @PostMapping("/register")
     @ResponseStatus(HttpStatus.CREATED)
-    public RegisterResponse register(@RequestBody RegisterRequest request){
+    public RegisterResponse register(@Valid @RequestBody RegisterRequest request){
         return registrationService.register(request);
     }
 }
