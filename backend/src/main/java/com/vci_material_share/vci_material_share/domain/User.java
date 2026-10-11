@@ -10,6 +10,9 @@ import lombok.NoArgsConstructor;
 import java.time.OffsetDateTime;
 import java.util.UUID;
 
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
+
 @Table(name="users")
 @Entity
 @Data
@@ -27,6 +30,7 @@ public class User {
 
     @Column(name="role", nullable = false)
     @Builder.Default
+    @JdbcTypeCode(SqlTypes.NAMED_ENUM)
     @Enumerated(EnumType.STRING)
     private UserRole role = UserRole.BOTH;
 

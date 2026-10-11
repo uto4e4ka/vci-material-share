@@ -48,10 +48,12 @@ public class MaterialLot {
     private String description;
 
     @Column(name="material_type", nullable = false)
+    @JdbcTypeCode(SqlTypes.NAMED_ENUM)
     @Enumerated(EnumType.STRING)
     private MaterialType materialType;
 
     @Column(name="condition", nullable = false)
+    @JdbcTypeCode(SqlTypes.NAMED_ENUM)
     @Enumerated(EnumType.STRING)
     private LotCondition lotCondition;
 
@@ -60,6 +62,7 @@ public class MaterialLot {
     private BigDecimal quantity;
 
     @Column(name="unit", nullable = false)
+    @JdbcTypeCode(SqlTypes.NAMED_ENUM)
     @Enumerated(EnumType.STRING)
     private Unit unit;
 
@@ -98,6 +101,7 @@ public class MaterialLot {
     private Boolean deliveryAvailable = false;
 
     @Enumerated(EnumType.STRING)
+    @JdbcTypeCode(SqlTypes.NAMED_ENUM)
     @Column(name="vehicle_type_recommended")
     private VehicleType vehicleType;
 
@@ -110,6 +114,7 @@ public class MaterialLot {
     private Boolean unloadingRequired = false;
 
     @Enumerated(EnumType.STRING)
+    @JdbcTypeCode(SqlTypes.NAMED_ENUM)
     @Column(name="status", nullable = false)
     @Builder.Default
     private LotStatus lotStatus = LotStatus.DRAFT;

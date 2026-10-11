@@ -1,14 +1,12 @@
 package com.vci_material_share.vci_material_share.domain;
 
 
-import com.vci_material_share.vci_material_share.domain.enum_custom.UserRole;
 import jakarta.persistence.*;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
-import java.math.BigInteger;
 import java.time.OffsetDateTime;
 
 @Table(name="categories")
