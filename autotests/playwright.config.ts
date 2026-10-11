@@ -3,7 +3,6 @@ import { defineConfig, devices } from '@playwright/test';
 const env = process.env.TEST_ENV || 'dev';
 const isHeadless = process.env.HEADLESS !== 'false';
 
-// Окружения из цели тестирования: DEV → QA → STAGE
 const urls: Record<string, string> = {
   dev:   'http://localhost:8080',
   qa:    'https://qa.materialshare.example',
@@ -26,18 +25,24 @@ export default defineConfig({
     video: 'retain-on-failure',
   },
 
-  // Устройства и браузеры из цели тестирования
   projects: [
     {
-      name: 'chromium-desktop',                 // Windows + Chrome
+      name: 'api',
+      testMatch: /tests\/api\/.*\.spec\.ts/,
+    },
+    {
+      name: 'chromium-desktop',
+      testIgnore: /tests\/api\/.*/,
       use: { ...devices['Desktop Chrome'] },
     },
     {
-      name: 'edge-desktop',                     // Windows + Edge
+      name: 'edge-desktop',
+      testIgnore: /tests\/api\/.*/,
       use: { ...devices['Desktop Edge'], channel: 'msedge' },
     },
     {
-      name: 'mobile-chrome',                    // Android + Chrome
+      name: 'mobile-chrome',
+      testIgnore: /tests\/api\/.*/,
       use: { ...devices['Pixel 5'] },
     },
   ],
