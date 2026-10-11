@@ -7,8 +7,8 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
-import com.vci_material_share.vci_material_share.domain.User;
-import com.vci_material_share.vci_material_share.dto.RegisterRequest;
+import com.vci_material_share.vci_material_share.dto.auth.RegisterRequest;
+import com.vci_material_share.vci_material_share.dto.auth.RegisterResponse;
 import com.vci_material_share.vci_material_share.service.RegistrationService;
 
 import lombok.RequiredArgsConstructor;
@@ -21,7 +21,7 @@ public class AuthController {
 
     @PostMapping("/register")
     @ResponseStatus(HttpStatus.CREATED)
-    public User register(@RequestBody RegisterRequest request){
+    public RegisterResponse register(@RequestBody RegisterRequest request){
         return registrationService.register(request);
     }
 }

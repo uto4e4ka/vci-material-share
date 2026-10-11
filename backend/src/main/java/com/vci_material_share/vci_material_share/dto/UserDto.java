@@ -11,13 +11,17 @@ import lombok.NoArgsConstructor;
 @Builder 
 @AllArgsConstructor 
 @NoArgsConstructor 
-public class RegisterRequest {
+public class UserDto {
+    private String id;
+    @JsonProperty("keycloak_id")
+    private String keycloakId;
+    private String role;
+    private String phone;
     private String email;
-    private String password;
     @JsonProperty("full_name")
     private String fullName;
-    private String phone;
     @JsonProperty("company_name")
     private String companyName;
-    private String role;
+    @JsonProperty("created_at")
+    private String createdAt;
 }

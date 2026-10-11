@@ -10,7 +10,9 @@ import com.vci_material_share.vci_material_share.common.exception.KeycloakError;
 import com.vci_material_share.vci_material_share.common.exception.ValidationException;
 import com.vci_material_share.vci_material_share.common.utils.CreateKeycloakUserUtil;
 import com.vci_material_share.vci_material_share.domain.User;
-import com.vci_material_share.vci_material_share.dto.RegisterRequest;
+import com.vci_material_share.vci_material_share.dto.auth.KeycloakTokenResponse;
+import com.vci_material_share.vci_material_share.dto.auth.RegisterRequest;
+import com.vci_material_share.vci_material_share.dto.auth.RegisterResponse;
 import com.vci_material_share.vci_material_share.mapper.UserMapper;
 import com.vci_material_share.vci_material_share.repository.UserRepository;
 
@@ -22,20 +24,19 @@ import lombok.RequiredArgsConstructor;
 public class RegistrationService {
     private final Keycloak keycloak;
     private final UserRepository userRepository;
+    private final KeycloakAuthService keycloakAuthService;
     @Value("${keycloak.realm}")
     private String realm;
 
-
-    //TODO добавить валидацию емейла + получения токенов
     @Transactional
-    public User register(RegisterRequest request) {
+    public RegisterResponse register(RegisterRequest request) {
         if (userRepository.existsByEmail(request.getEmail())) {
             throw new ValidationException("User with email: " + request.getEmail() + " already exists");
         }
-        if(userRepository.existsByPhone(request.getPhone())){
+        if (userRepository.existsByPhone(request.getPhone())) {
             throw new ValidationException("User with phone: " + request.getPhone() + " already exists");
         }
-        if(request.getPassword().length() < 8 || request.getPassword().length() > 67){
+        if (request.getPassword().length() < 8 || request.getPassword().length() > 67) {
             throw new ValidationException("Password must be between 8 and 67 characters long");
         }
 
@@ -60,6 +61,8 @@ public class RegistrationService {
             keycloakId = location.substring(location.lastIndexOf('/') + 1);
         }
 
-        return userRepository.save(UserMapper.mapToEntity(request, keycloakId));
+        KeycloakTokenResponse tokens = keycloakAuthService.getTokens(request.getEmail(), request.getPassword());
+        User user = userRepository.save(UserMapper.mapToEntity(request, keycloakId));
+        return UserMapper.mapToDto(user, tokens);
     }
 }

@@ -31,3 +31,5 @@ keycloak:
   realm: ${KEYCLOAK_REALM:material-share}
   admin-client-id: ${KEYCLOAK_ADMIN_CLIENT_ID:spring-backend-admin}
   admin-client-secret: ${KEYCLOAK_ADMIN_CLIENT_SECRET:OiFR2hKyV1gz8681B0Q20Kyi5Y3TxuMY}
+  client-id: ${KEYCLOAK_CLIENT_ID:spring-backend}
+  client-secret: ${KEYCLOAK_CLIENT_SECRET:OiFR2hKyV1gz8681B0Q20Kyi5Y3TxuMY}

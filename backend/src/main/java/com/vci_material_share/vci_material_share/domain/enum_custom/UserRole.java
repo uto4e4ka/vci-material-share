@@ -4,7 +4,9 @@ import com.vci_material_share.vci_material_share.common.exception.InvalidEnumVal
 
 import jakarta.persistence.EnumeratedValue;
 import lombok.AllArgsConstructor;
+import lombok.Getter;
 
+@Getter
 @AllArgsConstructor
 public enum UserRole {
     SELLER("seller"),
