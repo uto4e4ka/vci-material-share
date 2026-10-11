@@ -36,9 +36,6 @@ public class RegistrationService {
         if (userRepository.existsByPhone(request.getPhone())) {
             throw new ValidationException("User with phone: " + request.getPhone() + " already exists");
         }
-        if (request.getPassword().length() < 8 || request.getPassword().length() > 67) {
-            throw new ValidationException("Password must be between 8 and 67 characters long");
-        }
 
         UsersResource users = keycloak.realm(realm).users();
         var existingUsers = users.searchByEmail(
