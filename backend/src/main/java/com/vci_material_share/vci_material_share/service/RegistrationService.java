@@ -28,7 +28,6 @@ public class RegistrationService {
     @Value("${keycloak.realm}")
     private String realm;
 
-    //TODO есть потенциальная проблема. данный метод не атомарный. т.е при ошиибке при сохранении в постгрес юзер будет сохранен в keycloak, а в посгрес нет. добавить логику отката.
     @Transactional
     public RegisterResponse register(RegisterRequest request) {
         if (userRepository.existsByEmail(request.getEmail())) {
