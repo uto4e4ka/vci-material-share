@@ -1,25 +1,42 @@
+export type UserRole = 'BUYER' | 'SELLER' | 'BOTH' | 'ADMIN';
+
 export type RegisterPayload = {
   email: string;
   password: string;
   full_name: string;
   phone: string;
   company_name?: string;
-  role: 'BOTH' | 'CUSTOMER' | 'SUPPLIER' | 'ADMIN';
+  role?: UserRole;
 };
 
-export type UserResponse = {
+export type UserDto = {
   id: string;
-  keycloakId: string;
+  keycloak_id: string;
   role: string;
   phone: string;
   email: string;
-  fullName: string;
-  companyName: string;
-  createdAt: string;
-  updatedAt: string;
+  full_name: string;
+  company_name: string | null;
+  created_at: string;
 };
 
-export type ErrorResponse = {
-  code: string;
+export type RegisterResponse = {
+  access_token: string;
+  refresh_token: string;
+  user: UserDto;
+};
+
+export type ValidationErrorResponse = {
+  error: 'VALIDATION_ERROR';
+  fields: Record<string, string>;
+};
+
+export type ConflictErrorResponse = {
+  error: 'VALIDATION_ERROR';
+  message: string;
+};
+
+export type InvalidEnumErrorResponse = {
+  error: 'INVALID_ENUM_VALUE';
   message: string;
 };
