@@ -1,0 +1,935 @@
+openapi: 3.1.0
+info:
+  title: MaterialShare — главная страница (дашборд)
+  version: 0.1.0
+  license:
+    name: Proprietary
+    identifier: LicenseRef-Proprietary
+  description: |
+    Контракт API для главной страницы MaterialShare (`frontend/src/pages/HomePage.tsx`).
+
+    Каждый блок страницы загружается своим запросом, чтобы блоки рендерились независимо
+    и ошибка в одном не ломала остальные:
+
+    | Блок на странице              | Запрос                                   |
+    |-------------------------------|------------------------------------------|
+    | Шапка, приветствие            | `GET /users/me`                          |
+    | Карточки показателей          | `GET /dashboard/summary`                 |
+    | «Требует вашего действия»     | `GET /dashboard/tasks`                   |
+    | «Предложения рядом»           | `GET /offers/nearby`, `GET /material-categories` |
+    | «Мои активные лоты»           | `GET /lots/my`                           |
+    | «Мои организации»             | `GET /organisations/my`                  |
+    | «Динамика лотов»              | `GET /dashboard/lots-dynamics`           |
+    | «Материалы в лотах»           | `GET /dashboard/materials-share`         |
+    | «История последних сделок»    | `GET /deals/recent`                      |
+    | «Доставка сегодня»            | `GET /deliveries`                        |
+
+    Соглашения:
+    - Деньги передаются в копейках (`amountMinor`), чтобы не терять точность.
+    - Даты и время — ISO 8601 с часовым поясом (`date-time`) или `date`.
+    - Подписи для интерфейса («Забронирован», «2 дня», «к прошлому месяцу») формирует фронтенд по enum-значениям и датам.
+    - Ошибки возвращаются в формате Problem Details (RFC 9457).
+servers:
+  - url: /api/v1
+security:
+  - bearerAuth: []
+
+tags:
+  - name: Users
+    description: Текущий пользователь
+  - name: Dashboard
+    description: Агрегаты и задачи для главной страницы
+  - name: Offers
+    description: Поиск лотов поблизости
+  - name: Lots
+    description: Лоты пользователя
+  - name: Bookings
+    description: Бронирование лотов
+  - name: Organisations
+    description: Организации пользователя
+  - name: Deals
+    description: Сделки
+  - name: Deliveries
+    description: Расписание доставок
+  - name: Reference
+    description: Справочники
+
+paths:
+  /users/me:
+    get:
+      tags: [Users]
+      operationId: getCurrentUser
+      summary: Текущий пользователь (шапка и приветствие)
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CurrentUser' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /dashboard/summary:
+    get:
+      tags: [Dashboard]
+      operationId: getDashboardSummary
+      summary: Карточки показателей — экономия, входящие и исходящие лоты, экология
+      parameters:
+        - $ref: '#/components/parameters/SummaryPeriod'
+        - $ref: '#/components/parameters/OrganisationId'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DashboardSummary' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /dashboard/tasks:
+    get:
+      tags: [Dashboard]
+      operationId: listDashboardTasks
+      summary: Блок «Требует вашего действия»
+      description: Задачи, на которые пользователь должен отреагировать — запросы на бронь, сообщения, заборы материала.
+      parameters:
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, total]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: '#/components/schemas/DashboardTask' }
+                  total:
+                    type: integer
+                    description: Общее число открытых задач (бейдж рядом с заголовком).
+                    example: 3
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /offers/nearby:
+    get:
+      tags: [Offers]
+      operationId: listNearbyOffers
+      summary: Блок «Предложения рядом» — список и метки на карте
+      description: |
+        Лоты других организаций в заданном радиусе, отсортированные по расстоянию.
+        При `matched=true` возвращаются только лоты, подходящие под закупки пользователя.
+      parameters:
+        - name: lat
+          in: query
+          required: true
+          schema: { type: number, format: double, minimum: -90, maximum: 90 }
+          example: 55.751244
+        - name: lng
+          in: query
+          required: true
+          schema: { type: number, format: double, minimum: -180, maximum: 180 }
+          example: 37.618423
+        - name: radiusKm
+          in: query
+          required: true
+          schema: { type: number, minimum: 0.1, maximum: 100 }
+          example: 5
+        - name: categoryId
+          in: query
+          description: Фильтр по категории материала. Без параметра — все категории.
+          schema: { type: string }
+        - name: matched
+          in: query
+          schema: { type: boolean, default: true }
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, total]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: '#/components/schemas/NearbyOffer' }
+                  total:
+                    type: integer
+                    description: Всего лотов в радиусе (для подзаголовка блока).
+                  nextCursor: { $ref: '#/components/schemas/NextCursor' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /lots/{lotId}/bookings:
+    post:
+      tags: [Bookings]
+      operationId: createBooking
+      summary: Кнопка «Забронировать» в карточке предложения
+      parameters:
+        - $ref: '#/components/parameters/LotId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateBookingRequest' }
+      responses:
+        '201':
+          description: Бронь создана и ожидает подтверждения продавцом
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Booking' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /bookings/{bookingId}/accept:
+    post:
+      tags: [Bookings]
+      operationId: acceptBooking
+      summary: Кнопка «Принять» в задаче «Запрос на бронь»
+      parameters:
+        - $ref: '#/components/parameters/BookingId'
+      responses:
+        '200':
+          description: Бронь подтверждена
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Booking' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /bookings/{bookingId}/reject:
+    post:
+      tags: [Bookings]
+      operationId: rejectBooking
+      summary: Кнопка «Отклонить» в задаче «Запрос на бронь»
+      parameters:
+        - $ref: '#/components/parameters/BookingId'
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                reason:
+                  type: string
+                  maxLength: 500
+                  example: Материал уже передан другой организации
+      responses:
+        '200':
+          description: Бронь отклонена
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Booking' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /lots/my:
+    get:
+      tags: [Lots]
+      operationId: listMyLots
+      summary: Блок «Мои активные лоты»
+      parameters:
+        - name: status
+          in: query
+          description: Фильтр по статусам. По умолчанию — все, кроме завершённых и отменённых.
+          style: form
+          explode: false
+          schema:
+            type: array
+            items: { $ref: '#/components/schemas/LotStatus' }
+        - $ref: '#/components/parameters/OrganisationId'
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: '#/components/schemas/MyLot' }
+                  nextCursor: { $ref: '#/components/schemas/NextCursor' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /organisations/my:
+    get:
+      tags: [Organisations]
+      operationId: listMyOrganisations
+      summary: Блок «Мои организации»
+      parameters:
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: '#/components/schemas/OrganisationCard' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /dashboard/lots-dynamics:
+    get:
+      tags: [Dashboard]
+      operationId: getLotsDynamics
+      summary: График «Динамика лотов»
+      description: |
+        Число открытых входящих и исходящих лотов по интервалам.
+        Интервал зависит от периода: `7d` — дни, `30d` — недели, `90d` — месяцы.
+      parameters:
+        - $ref: '#/components/parameters/ChartPeriod'
+        - $ref: '#/components/parameters/OrganisationId'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LotsDynamics' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /dashboard/materials-share:
+    get:
+      tags: [Dashboard]
+      operationId: getMaterialsShare
+      summary: Диаграмма «Материалы в лотах»
+      parameters:
+        - $ref: '#/components/parameters/ChartPeriod'
+        - $ref: '#/components/parameters/OrganisationId'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MaterialsShare' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /deals/recent:
+    get:
+      tags: [Deals]
+      operationId: listRecentDeals
+      summary: Блок «История последних сделок»
+      parameters:
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: '#/components/schemas/Deal' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /deliveries:
+    get:
+      tags: [Deliveries]
+      operationId: listDeliveries
+      summary: Блок «Доставка сегодня»
+      parameters:
+        - name: date
+          in: query
+          description: День расписания в часовом поясе пользователя. По умолчанию — сегодня.
+          schema: { type: string, format: date }
+          example: '2026-10-10'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: '#/components/schemas/Delivery' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /material-categories:
+    get:
+      tags: [Reference]
+      operationId: listMaterialCategories
+      summary: Справочник категорий (фильтры в «Предложениях рядом»)
+      security: []
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: '#/components/schemas/MaterialCategory' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: Access token, выданный Keycloak.
+
+  parameters:
+    OrganisationId:
+      name: organisationId
+      in: query
+      description: Ограничить данные одной организацией пользователя. Без параметра — по всем организациям.
+      schema: { type: string, format: uuid }
+    SummaryPeriod:
+      name: period
+      in: query
+      description: Период для карточек показателей («За 30 дней»).
+      schema:
+        type: string
+        enum: [7d, 30d, 90d]
+        default: 30d
+    ChartPeriod:
+      name: period
+      in: query
+      schema:
+        type: string
+        enum: [7d, 30d, 90d]
+        default: 7d
+    Limit:
+      name: limit
+      in: query
+      schema: { type: integer, minimum: 1, maximum: 50, default: 5 }
+    Cursor:
+      name: cursor
+      in: query
+      description: Курсор следующей страницы из `nextCursor` предыдущего ответа.
+      schema: { type: string }
+    LotId:
+      name: lotId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    BookingId:
+      name: bookingId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      description: Уникальный ключ запроса, защищает от двойной брони при повторном нажатии.
+      schema: { type: string, maxLength: 64 }
+
+  responses:
+    BadRequest:
+      description: Некорректные параметры запроса
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    Unauthorized:
+      description: Нет или истёк токен доступа
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    Forbidden:
+      description: Нет прав на действие
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    NotFound:
+      description: Объект не найден
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    TooManyRequests:
+      description: Слишком много запросов
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    Conflict:
+      description: Действие невозможно в текущем состоянии (например, лот уже забронирован)
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+
+  schemas:
+    # ---------- Общие типы ----------
+    Problem:
+      type: object
+      description: RFC 9457 Problem Details
+      required: [type, title, status]
+      properties:
+        type: { type: string, format: uri, example: 'https://materialshare.ru/problems/lot-already-booked' }
+        title: { type: string, example: Лот уже забронирован }
+        status: { type: integer, example: 409 }
+        detail: { type: string }
+        instance: { type: string }
+
+    NextCursor:
+      type: [string, 'null']
+      description: Курсор следующей страницы; `null`, если страниц больше нет.
+
+    Money:
+      type: object
+      required: [amountMinor, currency]
+      properties:
+        amountMinor:
+          type: integer
+          description: Сумма в минимальных единицах (копейках).
+          example: 330000
+        currency:
+          type: string
+          enum: [RUB]
+          default: RUB
+
+    Quantity:
+      type: object
+      required: [value, unit]
+      properties:
+        value: { type: number, example: 12 }
+        unit: { $ref: '#/components/schemas/QuantityUnit' }
+
+    QuantityUnit:
+      type: string
+      description: Единица измерения — `t` (тонны), `m2` (м²), `m3` (м³), `m` (метры), `pcs` (штуки), `bag` (мешки), `can` (банки), `pallet` (паллеты).
+      enum: [t, m2, m3, m, pcs, bag, can, pallet]
+
+    GeoPoint:
+      type: object
+      required: [lat, lng]
+      properties:
+        lat: { type: number, format: double, example: 55.765 }
+        lng: { type: number, format: double, example: 37.642 }
+
+    Trend:
+      type: object
+      required: [deltaPercent]
+      properties:
+        deltaPercent:
+          type: number
+          description: Изменение к предыдущему периоду в процентах; отрицательное — снижение.
+          example: 15
+
+    OrganisationRef:
+      type: object
+      required: [id, name]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string, example: ООО «СтройМонтаж» }
+        initials:
+          type: string
+          maxLength: 3
+          description: Инициалы для аватара; если не заданы, фронтенд берёт первые буквы названия.
+          example: СМ
+
+    MaterialRef:
+      type: object
+      required: [name, categoryId]
+      properties:
+        name: { type: string, example: Арматура А500С Ø12 }
+        categoryId: { type: string, example: rebar }
+
+    # ---------- Пользователь ----------
+    CurrentUser:
+      type: object
+      required: [id, firstName, displayName, initials, unreadNotifications]
+      properties:
+        id: { type: string, format: uuid }
+        firstName: { type: string, example: Роман }
+        displayName:
+          type: string
+          description: Короткое имя для шапки.
+          example: Роман П.
+        initials: { type: string, example: РП }
+        avatarUrl: { type: [string, 'null'], format: uri }
+        unreadNotifications: { type: integer, minimum: 0, example: 3 }
+        location:
+          description: Точка отсчёта по умолчанию для «Предложений рядом».
+          oneOf:
+            - $ref: '#/components/schemas/GeoPoint'
+            - type: 'null'
+
+    # ---------- Карточки показателей ----------
+    DashboardSummary:
+      type: object
+      required: [period, economy, incomingLots, outgoingLots, ecology]
+      properties:
+        period:
+          type: string
+          enum: [7d, 30d, 90d]
+        economy:
+          type: object
+          required: [total, purchaseSavings, salesIncome]
+          properties:
+            total:
+              $ref: '#/components/schemas/Money'
+            purchaseSavings:
+              description: Сэкономлено на закупке по сравнению с рыночной ценой.
+              $ref: '#/components/schemas/Money'
+            salesIncome:
+              description: Получено за проданные остатки.
+              $ref: '#/components/schemas/Money'
+        incomingLots:
+          $ref: '#/components/schemas/LotsCounter'
+        outgoingLots:
+          $ref: '#/components/schemas/LotsCounter'
+        ecology:
+          type: object
+          required: [divertedFromLandfillTons, co2SavedTons, disposalSavings]
+          properties:
+            divertedFromLandfillTons:
+              type: number
+              description: Сколько тонн материалов не попало на полигон.
+              example: 14.2
+            co2SavedTons:
+              type: number
+              example: 3.1
+            disposalSavings:
+              description: Экономия на вывозе мусора.
+              $ref: '#/components/schemas/Money'
+
+    LotsCounter:
+      type: object
+      required: [open, total, trend, sparkline]
+      properties:
+        open:
+          type: integer
+          description: Открытые лоты («25»).
+          example: 25
+        total:
+          type: integer
+          description: Всего лотов за период («из 42»).
+          example: 42
+        trend: { $ref: '#/components/schemas/Trend' }
+        sparkline:
+          type: array
+          description: Значения для мини-графика в карточке, по возрастанию времени.
+          items: { type: integer }
+          example: [14, 15, 15, 17, 18, 20, 25]
+
+    # ---------- «Требует вашего действия» ----------
+    DashboardTask:
+      description: Задача на дашборде. Тип определяется полем `type`.
+      oneOf:
+        - $ref: '#/components/schemas/BookingRequestTask'
+        - $ref: '#/components/schemas/MessageTask'
+        - $ref: '#/components/schemas/PickupTask'
+      discriminator:
+        propertyName: type
+        mapping:
+          booking_request: '#/components/schemas/BookingRequestTask'
+          message: '#/components/schemas/MessageTask'
+          pickup: '#/components/schemas/PickupTask'
+
+    TaskBase:
+      type: object
+      required: [id, type, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        type:
+          type: string
+          enum: [booking_request, message, pickup]
+        createdAt: { type: string, format: date-time }
+
+    BookingRequestTask:
+      description: Запрос на бронь вашего лота. Действия — `POST /bookings/{id}/accept` и `/reject`.
+      allOf:
+        - $ref: '#/components/schemas/TaskBase'
+        - type: object
+          required: [bookingId, lot, buyer, quantity]
+          properties:
+            type: { const: booking_request }
+            bookingId: { type: string, format: uuid }
+            lot: { $ref: '#/components/schemas/LotRef' }
+            buyer: { $ref: '#/components/schemas/OrganisationRef' }
+            quantity: { $ref: '#/components/schemas/Quantity' }
+
+    MessageTask:
+      description: Непрочитанное сообщение. Кнопка «Ответить» открывает чат `conversationId`.
+      allOf:
+        - $ref: '#/components/schemas/TaskBase'
+        - type: object
+          required: [conversationId, from, preview]
+          properties:
+            type: { const: message }
+            conversationId: { type: string, format: uuid }
+            from: { $ref: '#/components/schemas/OrganisationRef' }
+            preview:
+              type: string
+              maxLength: 140
+              example: Можем забрать завтра до 12:00?
+
+    PickupTask:
+      description: Запланированный забор материала. Кнопка «Маршрут» строит путь до `address.location`.
+      allOf:
+        - $ref: '#/components/schemas/TaskBase'
+        - type: object
+          required: [scheduledAt, lot, quantity, address]
+          properties:
+            type: { const: pickup }
+            scheduledAt: { type: string, format: date-time }
+            lot: { $ref: '#/components/schemas/LotRef' }
+            quantity: { $ref: '#/components/schemas/Quantity' }
+            address: { $ref: '#/components/schemas/Address' }
+
+    Address:
+      type: object
+      required: [text, location]
+      properties:
+        text: { type: string, example: 'ул. Промышленная, 4' }
+        location: { $ref: '#/components/schemas/GeoPoint' }
+
+    LotRef:
+      type: object
+      required: [id, number, material]
+      properties:
+        id: { type: string, format: uuid }
+        number:
+          type: string
+          description: Номер лота для показа («№671»).
+          example: '671'
+        material: { $ref: '#/components/schemas/MaterialRef' }
+
+    # ---------- «Предложения рядом» ----------
+    NearbyOffer:
+      type: object
+      required: [lotId, material, quantity, price, seller, location, distanceKm]
+      properties:
+        lotId: { type: string, format: uuid }
+        material: { $ref: '#/components/schemas/MaterialRef' }
+        quantity: { $ref: '#/components/schemas/Quantity' }
+        price:
+          $ref: '#/components/schemas/UnitPrice'
+        marketDiscountPercent:
+          type: [number, 'null']
+          description: На сколько процентов цена ниже рыночной; `null`, если рыночная цена неизвестна.
+          example: 28
+        seller: { $ref: '#/components/schemas/OrganisationRef' }
+        location: { $ref: '#/components/schemas/GeoPoint' }
+        distanceKm:
+          type: number
+          description: Расстояние от точки запроса.
+          example: 2.3
+        imageUrl: { type: [string, 'null'], format: uri }
+
+    UnitPrice:
+      type: object
+      description: Цена за единицу. Для бесплатной передачи `amountMinor` = 0 и `isFree` = true.
+      required: [amountMinor, currency, perUnit, isFree]
+      properties:
+        amountMinor: { type: integer, example: 3800000 }
+        currency: { type: string, enum: [RUB] }
+        perUnit: { $ref: '#/components/schemas/QuantityUnit' }
+        isFree: { type: boolean, default: false }
+
+    CreateBookingRequest:
+      type: object
+      required: [quantity]
+      properties:
+        quantity: { $ref: '#/components/schemas/Quantity' }
+        organisationId:
+          type: string
+          format: uuid
+          description: От имени какой организации бронировать. По умолчанию — основная организация пользователя.
+        pickupAt:
+          type: string
+          format: date-time
+          description: Желаемое время забора.
+        comment: { type: string, maxLength: 500 }
+
+    Booking:
+      type: object
+      required: [id, lotId, status, quantity, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        lotId: { type: string, format: uuid }
+        status:
+          type: string
+          enum: [pending, accepted, rejected, cancelled, completed]
+        quantity: { $ref: '#/components/schemas/Quantity' }
+        pickupAt: { type: [string, 'null'], format: date-time }
+        createdAt: { type: string, format: date-time }
+
+    # ---------- «Мои активные лоты» ----------
+    LotStatus:
+      type: string
+      description: |
+        `draft` — черновик, `published` — опубликован, `reserved` — забронирован,
+        `awaiting_pickup` — ожидает забора, `completed` — завершён, `cancelled` — отменён.
+      enum: [draft, published, reserved, awaiting_pickup, completed, cancelled]
+
+    MyLot:
+      type: object
+      required: [id, number, material, quantity, status, responsesCount, viewsCount]
+      properties:
+        id: { type: string, format: uuid }
+        number: { type: string, example: '665' }
+        material: { $ref: '#/components/schemas/MaterialRef' }
+        quantity: { $ref: '#/components/schemas/Quantity' }
+        status: { $ref: '#/components/schemas/LotStatus' }
+        responsesCount:
+          type: integer
+          description: Отклики (запросы на бронь и сообщения). У черновика — 0.
+          example: 3
+        viewsCount: { type: integer, example: 48 }
+        storageUntil:
+          type: [string, 'null']
+          format: date
+          description: До какой даты материал можно хранить. Метку «осталось N дней» считает фронтенд.
+          example: '2026-10-18'
+
+    # ---------- «Мои организации» ----------
+    OrganisationCard:
+      type: object
+      required: [id, name, industry, city, activeLotsCount]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string, example: ООО «Агро-Тех» }
+        initials: { type: string, example: АТ }
+        industry: { type: string, example: Сельское хозяйство }
+        city: { type: string, example: Ростов-на-Дону }
+        coverImageUrl:
+          type: [string, 'null']
+          format: uri
+          description: Фото для карточки; если `null`, показывается заглушка.
+        activeLotsCount: { type: integer, example: 4 }
+
+    # ---------- Графики ----------
+    LotsDynamics:
+      type: object
+      required: [period, granularity, points, incoming, outgoing]
+      properties:
+        period: { type: string, enum: [7d, 30d, 90d] }
+        granularity:
+          type: string
+          enum: [day, week, month]
+          description: Шаг точек; фронтенд по нему подписывает ось («Пн», «2 нед», «Август»).
+        points:
+          type: array
+          items:
+            type: object
+            required: [start, incoming, outgoing]
+            properties:
+              start:
+                type: string
+                format: date
+                description: Начало интервала.
+              incoming: { type: integer }
+              outgoing: { type: integer }
+          example:
+            - { start: '2026-10-06', incoming: 18, outgoing: 20 }
+            - { start: '2026-10-07', incoming: 20, outgoing: 19 }
+        incoming:
+          $ref: '#/components/schemas/SeriesTotal'
+        outgoing:
+          $ref: '#/components/schemas/SeriesTotal'
+
+    SeriesTotal:
+      type: object
+      description: Итог по линии для крупной цифры над графиком.
+      required: [current, trend]
+      properties:
+        current: { type: integer, example: 25 }
+        trend: { $ref: '#/components/schemas/Trend' }
+
+    MaterialsShare:
+      type: object
+      required: [period, totalLots, categories]
+      properties:
+        period: { type: string, enum: [7d, 30d, 90d] }
+        totalLots:
+          type: integer
+          description: Число в центре кольцевой диаграммы.
+          example: 128
+        categories:
+          type: array
+          description: Категории по убыванию числа лотов. Доли считает фронтенд из `lotsCount` и `totalLots`.
+          items:
+            type: object
+            required: [categoryId, name, lotsCount]
+            properties:
+              categoryId: { type: string, example: rebar }
+              name: { type: string, example: Арматура }
+              lotsCount: { type: integer, example: 49 }
+        insight:
+          type: [object, 'null']
+          description: Подсказка под диаграммой.
+          required: [text]
+          properties:
+            text:
+              type: string
+              example: 'Больше всего спрашивают арматуру: 12 запросов за неделю'
+
+    # ---------- Сделки и доставка ----------
+    Deal:
+      type: object
+      required: [id, type, seller, buyer, material, quantity, occurredAt]
+      properties:
+        id: { type: string, format: uuid }
+        type:
+          type: string
+          description: '`purchase` — покупка, `booking` — бронь, `delivery` — доставка.'
+          enum: [purchase, booking, delivery]
+        lot: { $ref: '#/components/schemas/LotRef' }
+        seller: { $ref: '#/components/schemas/OrganisationRef' }
+        buyer: { $ref: '#/components/schemas/OrganisationRef' }
+        material: { $ref: '#/components/schemas/MaterialRef' }
+        quantity: { $ref: '#/components/schemas/Quantity' }
+        note:
+          type: [string, 'null']
+          description: Короткая подпись — «забор 09:30», «бронь подтверждена».
+          example: забор 09:30
+        occurredAt: { type: string, format: date-time }
+
+    Delivery:
+      type: object
+      required: [id, scheduledAt, direction, lot, counterparty, quantity, status]
+      properties:
+        id: { type: string, format: uuid }
+        scheduledAt: { type: string, format: date-time }
+        direction:
+          type: string
+          description: '`in` — вы получаете, `out` — вы отправляете.'
+          enum: [in, out]
+        lot: { $ref: '#/components/schemas/LotRef' }
+        counterparty: { $ref: '#/components/schemas/OrganisationRef' }
+        quantity: { $ref: '#/components/schemas/Quantity' }
+        status:
+          type: string
+          description: '`expected` — ожидается, `in_transit` — в пути, `loading` — отгрузка, `delivered` — доставлено, `cancelled` — отменено.'
+          enum: [expected, in_transit, loading, delivered, cancelled]
+
+    # ---------- Справочники ----------
+    MaterialCategory:
+      type: object
+      required: [id, name]
+      properties:
+        id: { type: string, example: rebar }
+        name: { type: string, example: Арматура }

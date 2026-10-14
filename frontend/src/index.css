@@ -1,0 +1,29 @@
+@import "tailwindcss";
+
+/* Маркеры-цены на карте «Предложения рядом» */
+.leaflet-marker-icon.price-pin-wrap {
+  width: 0 !important;
+  height: 0 !important;
+  background: none;
+  border: none;
+}
+
+.price-pin {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  white-space: nowrap;
+  padding: 5px 9px;
+  border-radius: 999px;
+  background: #ffffff;
+  color: #111827;
+  font: 600 12px/1.2 Inter, system-ui, sans-serif;
+  box-shadow: 0 4px 10px rgba(15, 23, 42, 0.14);
+  cursor: pointer;
+}
+
+.price-pin--active {
+  padding: 7px 12px;
+  background: #16a34a;
+  color: #ffffff;
+  font-size: 13px;
+}
