@@ -1,0 +1,35 @@
+spring:
+  application:
+    name: vci-material-share
+
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/app}
+    username: ${DB_USERNAME:postgres}
+    password: ${DB_PASSWORD:postgres}
+
+  jpa:
+    database: postgresql
+    hibernate:
+      ddl-auto: validate
+    show-sql: false
+    properties:
+      hibernate:
+        format_sql: true
+
+  liquibase:
+    enabled: true
+    change-log: classpath:/db/changelog/changelog-master.yaml
+
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          issuer-uri: ${KEYCLOAK_ISSUER_URI:http://localhost:8081/realms/material-share}
+
+keycloak:
+  server-url: ${KEYCLOAK_SERVER_URL:http://localhost:8081}
+  realm: ${KEYCLOAK_REALM:material-share}
+  admin-client-id: ${KEYCLOAK_ADMIN_CLIENT_ID:spring-backend-admin}
+  admin-client-secret: ${KEYCLOAK_ADMIN_CLIENT_SECRET:OiFR2hKyV1gz8681B0Q20Kyi5Y3TxuMY}
+  client-id: ${KEYCLOAK_CLIENT_ID:spring-backend}
+  client-secret: ${KEYCLOAK_CLIENT_SECRET:OiFR2hKyV1gz8681B0Q20Kyi5Y3TxuMY}
