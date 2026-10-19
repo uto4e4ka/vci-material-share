@@ -1,13 +1,28 @@
 package com.vci_material_share.vci_material_share.controller;
 
+import java.time.Duration;
+import java.util.Map;
+
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.core.ParameterizedTypeReference;
+import org.springframework.http.HttpEntity;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseCookie;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.util.LinkedMultiValueMap;
+import org.springframework.util.MultiValueMap;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.client.RestTemplate;
 import org.springframework.web.server.ResponseStatusException;
 
 import com.vci_material_share.vci_material_share.common.exception.ValidationException;
@@ -15,6 +30,7 @@ import com.vci_material_share.vci_material_share.dto.UserDto;
 import com.vci_material_share.vci_material_share.dto.auth.RegisterRequest;
 import com.vci_material_share.vci_material_share.service.RegistrationService;
 
+import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 
@@ -23,6 +39,27 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 public class AuthController {
     private final RegistrationService registrationService;
+    private final RestTemplate restTemplate;
+
+    @Value("${keycloak.server-url}")
+    private String keycloakServerUrl;
+    @Value("${keycloak.realm}")
+    private String realm;
+    @Value("${keycloak.client-id}")
+    private String clientId;
+    @Value("${keycloak.client-secret}")
+    private String clientSecret;
+
+    @Value("${app.frontend.callback-uri:http://localhost:3000/callback}")
+    private String frontendCallbackUri;
+    @Value("${app.cookie.secure:false}")
+    private boolean cookieSecure;
+    @Value("${app.cookie.same-site:Lax}")
+    private String cookieSameSite;
+    @Value("${app.cookie.access-max-age:300}")
+    private int accessMaxAge;
+    @Value("${app.cookie.refresh-max-age:1800}")
+    private int refreshMaxAge;
 
     @PostMapping("/register")
     @ResponseStatus(HttpStatus.CREATED)
@@ -30,16 +67,69 @@ public class AuthController {
         if (jwt == null) {
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Отсутствует токен");
         }
-
         String keycloakId = jwt.getSubject();
         if (keycloakId == null || keycloakId.isBlank()) {
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Токен не содержит sub");
         }
-
         String email = jwt.getClaimAsString("email");
         if (email == null || email.isBlank()) {
             throw new ValidationException("Токен не содержит email — проверьте scope в Keycloak");
         }
         return registrationService.register(request, keycloakId, email);
+    }
+
+    @PostMapping("/callback")
+    public ResponseEntity<Void> callback(@RequestParam("code") String code, HttpServletResponse response) {
+        String tokenUri = keycloakServerUrl + "/realms/" + realm + "/protocol/openid-connect/token";
+
+        MultiValueMap<String, String> params = new LinkedMultiValueMap<>();
+        params.add("grant_type", "authorization_code");
+        params.add("code", code);
+        params.add("client_id", clientId);
+        params.add("client_secret", clientSecret);
+        params.add("redirect_uri", frontendCallbackUri); // --- ИЗ КОНФИГА ---
+
+        HttpHeaders headers = new HttpHeaders();
+        headers.setContentType(MediaType.APPLICATION_FORM_URLENCODED);
+        HttpEntity<MultiValueMap<String, String>> request = new HttpEntity<>(params, headers);
+
+        ResponseEntity<Map<String, Object>> resp;
+        try {
+            resp = restTemplate.exchange(
+                    tokenUri,
+                    HttpMethod.POST,
+                    request,
+                    new ParameterizedTypeReference<>() {
+                    });
+        } catch (Exception ex) {
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Не удалось обменять code на токены", ex);
+        }
+
+        Map<String, Object> body = resp.getBody();
+        if (resp.getStatusCode().isError() || body == null || body.get("access_token") == null) {
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Keycloak не вернул access_token");
+        }
+
+        String accessToken = (String) body.get("access_token");
+        Object refreshTokenObj = body.get("refresh_token");
+        String refreshToken = refreshTokenObj != null ? refreshTokenObj.toString() : null;
+
+        addCookie(response, "ACCESS_TOKEN", accessToken, accessMaxAge);
+        if (refreshToken != null) {
+            addCookie(response, "REFRESH_TOKEN", refreshToken, refreshMaxAge);
+        }
+
+        return ResponseEntity.ok().build();
+    }
+
+    private void addCookie(HttpServletResponse response, String name, String value, int maxAgeSeconds) {
+        ResponseCookie cookie = ResponseCookie.from(name, value)
+                .httpOnly(true)
+                .secure(cookieSecure)
+                .path("/")
+                .sameSite(cookieSameSite)
+                .maxAge(Duration.ofSeconds(maxAgeSeconds))
+                .build();
+        response.addHeader(HttpHeaders.SET_COOKIE, cookie.toString());
     }
 }
