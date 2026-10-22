@@ -5,6 +5,7 @@ import lombok.AllArgsConstructor;
 
 @AllArgsConstructor 
 public enum DealStatus {
+    PROPOSED("proposed"),
     REQUESTED("requested"),
     CONFIRMED("confirmed"),
     REJECTED("rejected"),

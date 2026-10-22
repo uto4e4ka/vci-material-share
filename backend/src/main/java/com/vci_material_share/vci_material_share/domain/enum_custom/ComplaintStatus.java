@@ -4,16 +4,11 @@ import jakarta.persistence.EnumeratedValue;
 import lombok.AllArgsConstructor;
 
 @AllArgsConstructor
-public enum MaterialType {
-    REBAR("rebar"),
-    DRY_MIX("dry_mix"),
-    TILE("tile"),
-    PAINT("paint"),
-    CONCRETE("concrete"),
-    BRICK("brick"),
-    WOOD("wood"),
-    INSULATION("insulation"),
-    OTHER("other");
+public enum ComplaintStatus {
+    NEW("new"),
+    IN_REVIEW("in_review"),
+    RESOLVED("resolved"),
+    REJECTED("rejected");
 
     @EnumeratedValue
     private final String databaseValue;
