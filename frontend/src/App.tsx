@@ -1,11 +1,16 @@
 import { useState, useEffect } from 'react';
-import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
+import { BrowserRouter, Routes, Route, Navigate, Outlet } from 'react-router-dom';
 import { NavigationMenu } from './components/NavigationMenu';
 import { Header } from './components/Header';
 import { Sidebar } from './components/Sidebar';
 import { Map } from './components/Map';
 import { MOCK_MATERIALS, type Material } from './data/mockMaterials';
 import { HomePage } from './pages/HomePage';
+import { WelcomePage } from './pages/WelcomePage';
+import { CallbackPage } from './pages/CallbackPage';
+import { OnboardingPage } from './pages/OnboardingPage';
+import { AuthProvider } from './auth/AuthProvider';
+import { RequireAuth } from './auth/RequireAuth';
 
 // Вспомогательная функция расчета расстояния
 function getDistanceFromLatLonInKm(lat1: number, lon1: number, lat2: number, lon2: number) {
@@ -154,14 +159,30 @@ const NotFoundPage = () => (
   </div>
 );
 
+// Оболочка закрытой части приложения: боковое меню + страница
+const AppLayout = () => (
+  <RequireAuth>
+    <div className="flex min-h-screen">
+      <NavigationMenu />
+      <main className="flex-1 ml-[72px]">
+        <Outlet />
+      </main>
+    </div>
+  </RequireAuth>
+);
+
 // Главный компонент приложения
 export default function App() {
   return (
     <BrowserRouter>
-      <div className="flex min-h-screen">
-        <NavigationMenu />
-        <main className="flex-1 ml-[72px]">
-          <Routes>
+      <AuthProvider>
+        <Routes>
+          {/* Публичные страницы: вход через Keycloak и завершение регистрации */}
+          <Route path="/welcome" element={<WelcomePage />} />
+          <Route path="/callback" element={<CallbackPage />} />
+          <Route path="/onboarding" element={<OnboardingPage />} />
+
+          <Route element={<AppLayout />}>
             <Route path="/" element={<HomePage />} />
             <Route path="/map" element={<MapPage />} />
             <Route path="/planning" element={<PlanningPage />} />
@@ -170,12 +191,12 @@ export default function App() {
             <Route path="/organizations" element={<OrganizationsPage />} />
             <Route path="/my-lots" element={<MyLotsPage />} />
             <Route path="/bookings" element={<BookingsPage />} />
-
             <Route path="/404" element={<NotFoundPage />} />
-            <Route path="*" element={<Navigate to="/404" replace />} />
-          </Routes>
-        </main>
-      </div>
+          </Route>
+
+          <Route path="*" element={<Navigate to="/404" replace />} />
+        </Routes>
+      </AuthProvider>
     </BrowserRouter>
   );
 }

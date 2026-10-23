@@ -1,5 +1,8 @@
 package com.vci_material_share.vci_material_share.service;
 
+import java.util.Optional;
+import java.util.UUID;
+
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -22,6 +25,9 @@ public class RegistrationService {
 
     @Transactional
     public UserDto register(RegisterRequest request, String keyCloakId, String email) {
+        if (userRepository.existsByKeycloakId(UUID.fromString(keyCloakId))) {
+            throw new ValidationException("User already registered");
+        }
         if (userRepository.existsByEmail(email)) {
             throw new ValidationException("User with email: " + email + " already exists");
         }
@@ -30,5 +36,10 @@ public class RegistrationService {
         }
         User user = userRepository.save(UserMapper.mapToEntity(request, keyCloakId, email));
         return UserMapper.mapToDto(user);
+    }
+
+    @Transactional(readOnly = true)
+    public Optional<UserDto> findByKeycloakId(String keyCloakId) {
+        return userRepository.findByKeycloakId(UUID.fromString(keyCloakId)).map(UserMapper::mapToDto);
     }
 }

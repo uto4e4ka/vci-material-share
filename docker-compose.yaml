@@ -30,6 +30,7 @@ services:
       volumes:
         - keycloak_data:/opt/keycloak/data
         - ./resources:/opt/keycloak/data/import:ro
+        - ./keycloak/providers/materialshare-theme.jar:/opt/keycloak/providers/materialshare-theme.jar:ro
 
 volumes:
   postgres_data:

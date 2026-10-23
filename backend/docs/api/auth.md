@@ -301,3 +301,42 @@ email == null || email.isBlank()
 5. В базе данных роль хранится в нижнем регистре: `seller`, `buyer`, `both` или `admin`.
 6. Создание пользователя в локальной базе данных выполняется в рамках транзакции.
 7. Endpoint не возвращает access-токен или refresh-токен.
+
+## 2. Текущий пользователь
+
+```http
+GET /api/v1/auth/me
+```
+
+Возвращает состояние пользователя по cookie `ACCESS_TOKEN`. Фронтенд вызывает его при загрузке, чтобы понять, куда направить пользователя.
+
+| HTTP-статус | Когда |
+|---|---|
+| `200 OK` | Пользователь вошёл через Keycloak |
+| `401 Unauthorized` | Cookie нет или токены истекли и не обновились |
+
+```json
+{
+  "email": "john.doe@example.com",
+  "name": "John Doe",
+  "registered": true,
+  "user": { "id": "…", "full_name": "John Doe", "phone": "+79000000000", "role": "both", "...": "..." }
+}
+```
+
+- `registered: false` и `user: null` — аккаунт в Keycloak есть, но профиль в нашей БД ещё не создан. Фронтенд показывает анкету и вызывает `POST /register`.
+- `name` берётся из claim `name` токена и может быть `null`.
+
+## 3. Выход
+
+```http
+POST /api/v1/auth/logout
+```
+
+Завершает сессию в Keycloak (по cookie `REFRESH_TOKEN`) и удаляет cookie `ACCESS_TOKEN` и `REFRESH_TOKEN`. Всегда отвечает `204 No Content`, даже если пользователь уже не был авторизован или Keycloak недоступен.
+
+## Сценарий входа на фронтенде
+
+1. Фронтенд перенаправляет пользователя в Keycloak: `/protocol/openid-connect/auth` (вход) или `/protocol/openid-connect/registrations` (регистрация) с `redirect_uri=http://localhost:3000/callback`.
+2. Keycloak возвращает пользователя на `/callback?code=…`, фронтенд вызывает `POST /api/v1/auth/callback?code=…`, бэкенд ставит cookie с токенами.
+3. Фронтенд вызывает `GET /api/v1/auth/me`: если `registered = false`, показывает анкету и вызывает `POST /register`, иначе открывает главную.

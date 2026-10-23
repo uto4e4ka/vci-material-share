@@ -16,6 +16,8 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.util.LinkedMultiValueMap;
 import org.springframework.util.MultiValueMap;
+import org.springframework.web.bind.annotation.CookieValue;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -27,13 +29,16 @@ import org.springframework.web.server.ResponseStatusException;
 
 import com.vci_material_share.vci_material_share.common.exception.ValidationException;
 import com.vci_material_share.vci_material_share.dto.UserDto;
+import com.vci_material_share.vci_material_share.dto.auth.MeResponse;
 import com.vci_material_share.vci_material_share.dto.auth.RegisterRequest;
 import com.vci_material_share.vci_material_share.service.RegistrationService;
 
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 
+@Slf4j
 @RestController
 @RequestMapping("/api/v1/auth")
 @RequiredArgsConstructor
@@ -76,6 +81,48 @@ public class AuthController {
             throw new ValidationException("Токен не содержит email — проверьте scope в Keycloak");
         }
         return registrationService.register(request, keycloakId, email);
+    }
+
+    @GetMapping("/me")
+    public MeResponse me(@AuthenticationPrincipal Jwt jwt) {
+        if (jwt == null || jwt.getSubject() == null) {
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Не авторизован");
+        }
+        var user = registrationService.findByKeycloakId(jwt.getSubject());
+        return MeResponse.builder()
+                .email(jwt.getClaimAsString("email"))
+                .name(jwt.getClaimAsString("name"))
+                .registered(user.isPresent())
+                .user(user.orElse(null))
+                .build();
+    }
+
+    @PostMapping("/logout")
+    public ResponseEntity<Void> logout(
+            @CookieValue(name = "REFRESH_TOKEN", required = false) String refreshToken,
+            HttpServletResponse response) {
+        if (refreshToken != null && !refreshToken.isBlank()) {
+            // Завершаем сессию в Keycloak, чтобы refresh-токен больше нельзя было использовать
+            MultiValueMap<String, String> params = new LinkedMultiValueMap<>();
+            params.add("client_id", clientId);
+            params.add("client_secret", clientSecret);
+            params.add("refresh_token", refreshToken);
+
+            HttpHeaders headers = new HttpHeaders();
+            headers.setContentType(MediaType.APPLICATION_FORM_URLENCODED);
+            try {
+                restTemplate.postForEntity(
+                        keycloakServerUrl + "/realms/" + realm + "/protocol/openid-connect/logout",
+                        new HttpEntity<>(params, headers),
+                        Void.class);
+            } catch (Exception ex) {
+                log.warn("Keycloak logout failed: {}", ex.getMessage());
+            }
+        }
+
+        addCookie(response, "ACCESS_TOKEN", "", 0);
+        addCookie(response, "REFRESH_TOKEN", "", 0);
+        return ResponseEntity.noContent().build();
     }
 
     @PostMapping("/callback")

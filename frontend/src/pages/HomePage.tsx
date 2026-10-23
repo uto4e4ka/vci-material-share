@@ -10,9 +10,13 @@ import { Organisations } from '../components/home/Organisations';
 import { Charts } from '../components/home/Charts';
 import { DealsAndDelivery } from '../components/home/DealsAndDelivery';
 import { Button } from '../components/home/ui';
+import { useAuth } from '../auth/AuthContext';
+import { firstName } from '../auth/userName';
 
 export const HomePage: React.FC = () => {
   const navigate = useNavigate();
+  const { me } = useAuth();
+  const name = firstName(me?.user?.full_name ?? me?.name);
 
   return (
     <div className="min-h-screen bg-[#F2F2F7] px-6 py-4">
@@ -21,7 +25,7 @@ export const HomePage: React.FC = () => {
 
         <div className="flex flex-wrap items-center justify-between gap-4 px-1">
           <div>
-            <h1 className="text-[28px] font-bold text-gray-900">Добрый день, Роман</h1>
+            <h1 className="text-[28px] font-bold text-gray-900">Добрый день{name ? `, ${name}` : ''}</h1>
             <p className="mt-1 text-[15px] text-gray-500">
               {ACTION_ITEMS.length} задачи ждут вашего ответа · {OFFERS.length} новых предложений в радиусе 5 км
             </p>
