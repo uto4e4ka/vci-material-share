@@ -55,7 +55,7 @@ public class Organization {
     @Column(name = "blocked_reason")
     private String blockedReason;
 
-    @Generated (event = EventType.INSERT)
+    @Generated(event = EventType.INSERT)
     @Column(name = "created_at", insertable = false, updatable = false)
     private OffsetDateTime createdAt;
 

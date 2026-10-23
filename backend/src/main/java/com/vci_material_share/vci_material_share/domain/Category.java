@@ -1,7 +1,6 @@
 package com.vci_material_share.vci_material_share.domain;
 
 import java.time.OffsetDateTime;
-import java.util.UUID;
 
 import org.hibernate.annotations.Generated;
 import org.hibernate.generator.EventType;
@@ -21,7 +20,7 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 
-@Table(name = "category")
+@Table(name = "categories")
 @Entity
 @Getter
 @Setter
@@ -30,8 +29,8 @@ import lombok.Setter;
 @NoArgsConstructor
 public class Category {
     @Id
-    @GeneratedValue(strategy = GenerationType.UUID)
-    private UUID id;
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    private Integer id;
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "parent_id")

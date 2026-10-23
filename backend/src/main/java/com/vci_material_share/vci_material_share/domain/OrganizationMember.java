@@ -16,7 +16,7 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 
-@Table(name = "organizations")
+@Table(name = "organization_members")
 @Entity
 @Getter
 @Setter
