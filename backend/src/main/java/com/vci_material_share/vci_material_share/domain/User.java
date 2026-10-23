@@ -1,56 +1,60 @@
 package com.vci_material_share.vci_material_share.domain;
 
-import com.vci_material_share.vci_material_share.domain.enum_custom.UserRole;
 import jakarta.persistence.*;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
-import lombok.Data;
+import lombok.Getter;
 import lombok.NoArgsConstructor;
+import lombok.Setter;
 
 import java.time.OffsetDateTime;
 import java.util.UUID;
 
-import org.hibernate.annotations.JdbcTypeCode;
-import org.hibernate.type.SqlTypes;
+import org.hibernate.annotations.Generated;
+import org.hibernate.generator.EventType;
 
-@Table(name="users")
+@Table(name = "users")
 @Entity
-@Data
+@Getter
+@Setter
 @Builder
 @AllArgsConstructor
 @NoArgsConstructor
 public class User {
 
     @Id
-    @Builder.Default
-    private UUID id = UUID.randomUUID();
+    @GeneratedValue(strategy = GenerationType.UUID)
+    private UUID id;
 
-    @Column(name="keycloak_id", nullable = false, unique = true)
+    @Column(name = "keycloak_id", nullable = false)
     private UUID keycloakId;
 
-    @Column(name="role", nullable = false)
-    @Builder.Default
-    @JdbcTypeCode(SqlTypes.NAMED_ENUM)
-    @Enumerated(EnumType.STRING)
-    private UserRole role = UserRole.BOTH;
-
-    @Column(name="phone", unique=true)
-    private String phone;
-
-    @Column(name="email", unique = true)
+    @Column(name = "email", nullable = false, length = 255)
     private String email;
 
-    @Column(name="full_name")
+    @Column(name = "phone", nullable = false, length = 255)
+    private String phone;
+
+    @Column(name = "full_name", nullable = false)
     private String fullName;
 
-    @Column(name="company_name")
-    private String companyName;
+    @Column(name = "is_admin", nullable = false)
+    private boolean isAdmin;
 
-    @Column(name="created_at")
-    @Builder.Default
-    private OffsetDateTime createdAt = OffsetDateTime.now();
+    @Column(name = "blocked_at")
+    private OffsetDateTime blockedAt;
 
-    @Column(name="updated_at")
-    @Builder.Default
-    private OffsetDateTime updatedAt = OffsetDateTime.now();
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "blocked_by")
+    private User blockedBy;
+
+    @Column(name = "blocked_reason")
+    private String blockedReason;
+
+    @Generated(event = EventType.INSERT)
+    @Column(name = "created_at", insertable = false, updatable = false)
+    private OffsetDateTime createdAt;
+
+    @Column(name = "updated_at", insertable = false, updatable = false)
+    private OffsetDateTime updatedAt;
 }

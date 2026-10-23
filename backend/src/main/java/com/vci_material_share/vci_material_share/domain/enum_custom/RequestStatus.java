@@ -4,12 +4,12 @@ import jakarta.persistence.EnumeratedValue;
 import lombok.AllArgsConstructor;
 
 @AllArgsConstructor
-public enum LotStatus {
-    DRAFT("draft"),
+public enum RequestStatus {
     ACTIVE("active"),
-    RESERVED("reserved"),
-    SOLD("sold"),
-    ARCHIVE("archived");
+    FULFILLED("fulfilled"),
+    EXPIRED("expired"),
+    CANCELLED("cancelled"),
+    BLOCKED("blocked");
 
     @EnumeratedValue
     private final String databaseValue;

@@ -1,87 +1,95 @@
 package com.vci_material_share.vci_material_share.domain;
 
-import com.vci_material_share.vci_material_share.domain.enum_custom.DealStatus;
-import com.vci_material_share.vci_material_share.domain.enum_custom.PickupMethod;
-import com.vci_material_share.vci_material_share.domain.enum_custom.Unit;
-import jakarta.persistence.*;
-import jakarta.validation.constraints.Positive;
-import jakarta.validation.constraints.PositiveOrZero;
-import lombok.*;
-
 import java.math.BigDecimal;
 import java.time.OffsetDateTime;
 import java.util.UUID;
 
+import org.hibernate.annotations.Generated;
 import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.generator.EventType;
 import org.hibernate.type.SqlTypes;
 
-@Table(name = "deals",
-        check = {
-        @CheckConstraint(name="chk_deals_buyer_not_seller",
-                constraint = "buyer_id <> seller_id"),
-        @CheckConstraint(name="chk_deals_completed_at", constraint = "(status = 'completed' AND completed_at IS NOT NULL) OR (status <> 'completed' AND completed_at IS NULL)")})
+import com.vci_material_share.vci_material_share.domain.enum_custom.DealStatus;
+import com.vci_material_share.vci_material_share.domain.enum_custom.VehicleType;
+
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
+import jakarta.persistence.FetchType;
+import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.GenerationType;
+import jakarta.persistence.Id;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.ManyToOne;
+import jakarta.persistence.Table;
+import lombok.AllArgsConstructor;
+import lombok.Builder;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
+import lombok.Setter;
+
+@Table(name = "deals")
 @Entity
-@Data
-@Builder
+@Getter 
+@Setter 
+@Builder 
 @AllArgsConstructor
 @NoArgsConstructor
 public class Deal {
 
     @Id
-    @Builder.Default
-    private UUID id = UUID.randomUUID();
+    @GeneratedValue(strategy = GenerationType.UUID)
+    private UUID id;
 
-    @OneToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name="lot_id", nullable = false)
-    private MaterialLot lotId;
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    @JoinColumn(name = "order_id", nullable = false)
+    private Order order;
 
-    @OneToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name="buyer_id", nullable = false)
-    private User buyer;
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    @JoinColumn(name = "sell_item_id", nullable = false)
+    private RequestItem sellItem;
 
-    @OneToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name="seller_id", nullable = false)
-    private User seller;
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "buy_item_id")
+    private RequestItem buyItem;
 
-    @Column(name="status", nullable = false)
-    @Builder.Default
     @Enumerated(EnumType.STRING)
     @JdbcTypeCode(SqlTypes.NAMED_ENUM)
+    @Column(name = "status", nullable = false)
+    @Builder.Default
     private DealStatus status = DealStatus.REQUESTED;
 
-    @Positive
-    @Column(name="quantity", precision = 10, scale = 2, nullable = false)
+    @Column(name = "quantity", nullable = false, precision = 10, scale = 2)
     private BigDecimal quantity;
 
-    @Column(name="unit", nullable = false)
-    @Enumerated(EnumType.STRING)
-    @JdbcTypeCode(SqlTypes.NAMED_ENUM)
-    private Unit unit;
+    @Column(name = "price_per_unit", nullable = false, precision = 12, scale = 2)
+    private BigDecimal pricePerUnit;
 
-    @PositiveOrZero
-    @Column(name="total_price", precision = 10, scale = 2, nullable = false)
+    @Column(name = "total_price", nullable = false, precision = 12, scale = 2)
     private BigDecimal totalPrice;
 
-    @Column(name="pickup_method", nullable = false)
     @Enumerated(EnumType.STRING)
     @JdbcTypeCode(SqlTypes.NAMED_ENUM)
-    private PickupMethod pickupMethod;
+    @Column(name = "vehicle_type")
+    private VehicleType vehicleType;
 
-    @Column(name="scheduled_at")
+    @Column(name = "scheduled_at")
     private OffsetDateTime scheduledAt;
 
-    @Column(name="comment")
+    @Column(name = "comment", columnDefinition = "text")
     private String comment;
 
-    @Column(name="created_at")
-    @Builder.Default
-    private OffsetDateTime createdAt = OffsetDateTime.now();
+    @Column(name = "confirmed_at")
+    private OffsetDateTime confirmedAt;
 
-    @Column(name="updated_at")
-    @Builder.Default
-    private OffsetDateTime updatedAt = OffsetDateTime.now();
-
-    @Column(name="completed_at")
+    @Column(name = "completed_at")
     private OffsetDateTime completedAt;
 
+    @Generated(event = EventType.INSERT)
+    @Column(name = "created_at", nullable = false, insertable = false, updatable = false)
+    private OffsetDateTime createdAt;
+
+    @Column(name = "updated_at", nullable = false, insertable = false, updatable = false)
+    private OffsetDateTime updatedAt;
 }
