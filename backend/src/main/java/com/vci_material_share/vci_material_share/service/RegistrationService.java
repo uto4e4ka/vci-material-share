@@ -13,6 +13,8 @@ import com.vci_material_share.vci_material_share.repository.UserRepository;
 
 import lombok.RequiredArgsConstructor;
 
+import java.util.ArrayList;
+
 @Service
 @RequiredArgsConstructor
 public class RegistrationService {
@@ -29,6 +31,7 @@ public class RegistrationService {
             throw new ValidationException("User with phone: " + request.getPhone() + " already exists");
         }
         User user = userRepository.save(UserMapper.mapToEntity(request, keyCloakId, email));
-        return UserMapper.mapToDto(user);
+
+        return UserMapper.mapToDto(user, new ArrayList<>());
     }
 }
