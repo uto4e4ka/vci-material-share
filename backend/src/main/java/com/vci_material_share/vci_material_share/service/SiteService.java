@@ -1,0 +1,75 @@
+package com.vci_material_share.vci_material_share.service;
+
+import java.util.UUID;
+
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import com.vci_material_share.vci_material_share.common.exception.NotFoundException;
+import com.vci_material_share.vci_material_share.domain.Organization;
+import com.vci_material_share.vci_material_share.domain.Site;
+import com.vci_material_share.vci_material_share.domain.User;
+import com.vci_material_share.vci_material_share.dto.site.SiteRequestDto;
+import com.vci_material_share.vci_material_share.dto.site.SiteResponseDto;
+import com.vci_material_share.vci_material_share.mapper.SiteMapper;
+import com.vci_material_share.vci_material_share.repository.OrganizationMemberRepository;
+import com.vci_material_share.vci_material_share.repository.OrganizationRepositery;
+import com.vci_material_share.vci_material_share.repository.SiteRepository;
+import com.vci_material_share.vci_material_share.repository.UserRepository;
+
+import lombok.RequiredArgsConstructor;
+
+@Service
+@RequiredArgsConstructor
+public class SiteService {
+    private final SiteRepository siteRepository;
+    private final OrganizationRepositery organizationRepositery;
+    private final UserRepository userRepository;
+    private final OrganizationMemberRepository organizationMemberRepository;
+    private final SiteMapper siteMapper;
+
+    @Transactional
+    public SiteResponseDto createSite(SiteRequestDto dto, String keycloakId) {
+        Organization org = null;
+        User user = null;
+
+        if (dto.getOwnerOrganizationId() != null) {
+            UUID orgId = UUID.fromString(dto.getOwnerOrganizationId());
+            org = organizationRepositery.findById(orgId)
+                    .orElseThrow(() -> new NotFoundException(Organization.class.getSimpleName(),
+                            dto.getOwnerOrganizationId()));
+        } else {
+            user = userRepository.findByKeycloakId(UUID.fromString(keycloakId))
+                    .orElseThrow(() -> new NotFoundException(User.class.getSimpleName(), keycloakId));
+        }
+        Site site = siteMapper.toEntity(dto, org, user);
+        return siteMapper.mapToDto(siteRepository.saveAndFlush(site));
+    }
+
+    @Transactional(readOnly = true)
+    public SiteResponseDto getSiteById(String siteId, String keycloakId) {
+        Site site = siteRepository.findById(UUID.fromString(siteId)).orElseThrow(
+                () -> new NotFoundException(Site.class.getSimpleName(), siteId));
+
+        User user = userRepository.findByKeycloakId(UUID.fromString(keycloakId))
+                .orElseThrow(() -> new NotFoundException(User.class.getSimpleName(), keycloakId));
+
+        if (!isUserOwnsOrMemberOfSiteOwner(site, user)) {
+            throw new NotFoundException(Site.class.getSimpleName(), siteId);
+        }
+
+        return siteMapper.mapToDto(site);
+    }
+
+    private boolean isUserOwnsOrMemberOfSiteOwner(Site site, User user) {
+        if (site.getOwnerUser() != null) {
+            return site.getOwnerUser().getId().equals(user.getId());
+        }
+        if (site.getOwnerOrganization() != null) {
+            UUID orgId = site.getOwnerOrganization().getId();
+            return organizationMemberRepository
+                    .existsByIdOrganizationIdAndIdUserId(orgId, user.getId());
+        }
+        return false;
+    }
+}
