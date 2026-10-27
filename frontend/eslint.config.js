@@ -6,7 +6,8 @@ import tseslint from 'typescript-eslint'
 import { defineConfig, globalIgnores } from 'eslint/config'
 
 export default defineConfig([
-  globalIgnores(['dist']),
+  // keycloakify-starter — отдельный проект темы Keycloak со своим конфигом ESLint
+  globalIgnores(['dist', 'keycloakify-starter']),
   {
     files: ['**/*.{ts,tsx}'],
     extends: [

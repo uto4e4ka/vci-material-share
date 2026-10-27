@@ -1,0 +1,58 @@
+name: Backend
+
+# PR в любую из четырёх веток, но только если менялся бэкенд
+on:
+  pull_request:
+    branches: [dev, main, dev-frontend, dev-back]
+    paths:
+      - 'backend/**'
+      - '.github/workflows/backend.yml'
+
+# Новый пуш в тот же PR отменяет незавершённую проверку
+concurrency:
+  group: backend-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Backend — сборка и тесты
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    # Тесты поднимают Spring вместе с Liquibase, поэтому нужна база
+    services:
+      postgres:
+        image: postgis/postgis:17-3.5
+        env:
+          POSTGRES_DB: app
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d app"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+          cache-dependency-path: backend/pom.xml
+      - run: mvn -B verify
+        env:
+          DB_URL: jdbc:postgresql://localhost:5432/app
+
+  docker:
+    name: Backend — Docker-образ
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker compose build backend
