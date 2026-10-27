@@ -1,9 +1,10 @@
 import { useState, useEffect } from 'react';
-import { BrowserRouter, Routes, Route, Navigate, Outlet } from 'react-router-dom';
+import { BrowserRouter, Routes, Route, Navigate, Outlet, useLocation } from 'react-router-dom';
 import { NavigationMenu } from './components/NavigationMenu';
 import { Header } from './components/Header';
 import { Sidebar } from './components/Sidebar';
 import { Map } from './components/Map';
+import { PagePlaceholder } from './components/PagePlaceholder';
 import { MOCK_MATERIALS, type Material } from './data/mockMaterials';
 import { HomePage } from './pages/HomePage';
 import { WelcomePage } from './pages/WelcomePage';
@@ -11,6 +12,8 @@ import { CallbackPage } from './pages/CallbackPage';
 import { OnboardingPage } from './pages/OnboardingPage';
 import { AuthProvider } from './auth/AuthProvider';
 import { RequireAuth } from './auth/RequireAuth';
+import { getPageTitle } from './config/nav';
+import { useMediaQuery } from './hooks/useMediaQuery';
 
 // Вспомогательная функция расчета расстояния
 function getDistanceFromLatLonInKm(lat1: number, lon1: number, lat2: number, lon2: number) {
@@ -159,17 +162,59 @@ const NotFoundPage = () => (
   </div>
 );
 
+const StubPage = ({ title }: { title: string }) => <PagePlaceholder title={title} />;
+
+
 // Оболочка закрытой части приложения: боковое меню + страница
-const AppLayout = () => (
-  <RequireAuth>
-    <div className="flex min-h-screen">
-      <NavigationMenu />
-      <main className="flex-1 ml-[72px]">
+const AppLayout = () => {
+  const isDesktop = useMediaQuery('(min-width: 768px)');
+  const location = useLocation();
+  const [mobileOpen, setMobileOpen] = useState(false);
+
+  useEffect(() => {
+    setMobileOpen(false);
+  }, [location.pathname]);
+
+  useEffect(() => {
+    document.body.style.overflow = !isDesktop && mobileOpen ? 'hidden' : '';
+    return () => {
+      document.body.style.overflow = '';
+    };
+  }, [isDesktop, mobileOpen]);
+
+  const layout = (
+    <div className="min-h-screen">
+      <NavigationMenu mobileOpen={mobileOpen} onMobileClose={() => setMobileOpen(false)} />
+      {!isDesktop && (
+        <header className="sticky top-0 z-30 h-14 bg-white border-b border-gray-200 px-2 flex items-center">
+          <button
+            type="button"
+            className="w-11 h-11 flex items-center justify-center rounded-lg hover:bg-gray-50"
+            aria-label={mobileOpen ? 'Закрыть меню' : 'Открыть меню'}
+            onClick={() => setMobileOpen((open) => !open)}
+          >
+            {mobileOpen ? (
+              <span className="text-2xl leading-none text-gray-800">×</span>
+            ) : (
+              <span className="flex flex-col gap-1.5" aria-hidden>
+                <span className="block w-5 h-0.5 bg-gray-800" />
+                <span className="block w-5 h-0.5 bg-gray-800" />
+                <span className="block w-5 h-0.5 bg-gray-800" />
+              </span>
+            )}
+          </button>
+          <h1 className="flex-1 text-center font-semibold text-gray-900 truncate pr-11">
+            {getPageTitle(location.pathname)}
+          </h1>
+        </header>
+      )}
+      <main className={isDesktop ? 'pl-[88px] h-screen overflow-auto' : 'min-h-[calc(100vh-3.5rem)]'}>
         <Outlet />
       </main>
     </div>
-  </RequireAuth>
-);
+  );
+  return <RequireAuth>{layout}</RequireAuth>;
+};
 
 // Главный компонент приложения
 export default function App() {
@@ -185,6 +230,19 @@ export default function App() {
           <Route element={<AppLayout />}>
             <Route path="/" element={<HomePage />} />
             <Route path="/map" element={<MapPage />} />
+            <Route path="/profile" element={<StubPage title="Профиль" />} />
+            <Route path="/warehouse" element={<StubPage title="Склад" />} />
+            <Route path="/warehouse/new" element={<StubPage title="Новая позиция склада" />} />
+            <Route path="/warehouse/:id" element={<StubPage title="Позиция склада" />} />
+            <Route path="/sites" element={<StubPage title="Мои площадки" />} />
+            <Route path="/sites/new" element={<StubPage title="Новая площадка" />} />
+            <Route path="/sites/:id" element={<StubPage title="Площадка" />} />
+            <Route path="/sales" element={<StubPage title="Продажи" />} />
+            <Route path="/sales/new" element={<StubPage title="Создание продажи" />} />
+            <Route path="/purchases" element={<StubPage title="Покупки" />} />
+            <Route path="/purchases/new" element={<StubPage title="Создание покупки" />} />
+            <Route path="/deals/:id" element={<StubPage title="Сделка" />} />
+            <Route path="/admin/*" element={<StubPage title="Администрирование" />} />
             <Route path="/planning" element={<PlanningPage />} />
             <Route path="/directory" element={<DirectoryPage />} />
             <Route path="/create-lot" element={<CreateLotPage />} />

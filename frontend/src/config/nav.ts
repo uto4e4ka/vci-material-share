@@ -1,0 +1,67 @@
+export type MenuRole = 'guest' | 'user' | 'admin';
+
+export type NavItemId =
+  | 'home'
+  | 'map'
+  | 'warehouse'
+  | 'sites'
+  | 'sales'
+  | 'purchases'
+  | 'admin';
+
+export interface NavItem {
+  id: NavItemId;
+  to: string;
+  label: string;
+  roles: MenuRole[];
+}
+
+export const NAV_ITEMS: NavItem[] = [
+  { id: 'home', to: '/', label: 'Главная', roles: ['guest', 'user', 'admin'] },
+  { id: 'map', to: '/map', label: 'Карта', roles: ['guest', 'user', 'admin'] },
+  { id: 'warehouse', to: '/warehouse', label: 'Склад', roles: ['user'] },
+  { id: 'sites', to: '/sites', label: 'Мои площадки', roles: ['user'] },
+  { id: 'sales', to: '/sales', label: 'Продажи', roles: ['user', 'admin'] },
+  { id: 'purchases', to: '/purchases', label: 'Покупки', roles: ['user', 'admin'] },
+  { id: 'admin', to: '/admin', label: 'Администрирование', roles: ['admin'] },
+];
+
+export function menuRoleFromAuth(role?: string | null): MenuRole {
+  if (role === 'admin') return 'admin';
+  if (!role) return 'guest';
+  return 'user';
+}
+
+export function getNavItemsForRole(role: MenuRole): NavItem[] {
+  return NAV_ITEMS.filter((item) => item.roles.includes(role));
+}
+
+export function getActiveNavId(pathname: string): NavItemId | null {
+  if (pathname.startsWith('/warehouse')) return 'warehouse';
+  if (pathname.startsWith('/sites')) return 'sites';
+  if (pathname.startsWith('/sales') || pathname.startsWith('/create-lot')) return 'sales';
+  if (pathname.startsWith('/purchases')) return 'purchases';
+  if (pathname.startsWith('/admin')) return 'admin';
+  if (pathname.startsWith('/map')) return 'map';
+  if (pathname.startsWith('/deals/')) return 'sales';
+  if (pathname === '/') return 'home';
+  return null;
+}
+
+export function getPageTitle(pathname: string): string {
+  const id = getActiveNavId(pathname);
+  const titles: Record<NavItemId, string> = {
+    home: 'Главная',
+    map: 'Карта',
+    warehouse: 'Склад',
+    sites: 'Мои площадки',
+    sales: 'Продажи',
+    purchases: 'Покупки',
+    admin: 'Администрирование',
+  };
+  if (id) return titles[id];
+  if (pathname.startsWith('/profile')) return 'Профиль';
+  if (pathname.startsWith('/organizations')) return 'Организации';
+  if (pathname.startsWith('/404')) return 'Страница не найдена';
+  return 'MaterialShare';
+}
