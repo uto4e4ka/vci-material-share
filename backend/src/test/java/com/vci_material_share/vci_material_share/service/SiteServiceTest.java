@@ -1,0 +1,317 @@
+package com.vci_material_share.vci_material_share.service;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
+
+import java.util.Optional;
+import java.util.UUID;
+
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.locationtech.jts.geom.GeometryFactory;
+import org.locationtech.jts.geom.PrecisionModel;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+
+import com.vci_material_share.vci_material_share.common.exception.InvalidUuidException;
+import com.vci_material_share.vci_material_share.common.exception.NotFoundException;
+import com.vci_material_share.vci_material_share.domain.Organization;
+import com.vci_material_share.vci_material_share.domain.Site;
+import com.vci_material_share.vci_material_share.domain.User;
+import com.vci_material_share.vci_material_share.dto.site.SiteRequestDto;
+import com.vci_material_share.vci_material_share.dto.site.SiteResponseDto;
+import com.vci_material_share.vci_material_share.dto.site.UpdateSiteRequestDto;
+import com.vci_material_share.vci_material_share.mapper.SiteMapper;
+import com.vci_material_share.vci_material_share.repository.OrganizationMemberRepository;
+import com.vci_material_share.vci_material_share.repository.OrganizationRepositery;
+import com.vci_material_share.vci_material_share.repository.SiteRepository;
+import com.vci_material_share.vci_material_share.repository.UserRepository;
+
+@ExtendWith(MockitoExtension.class)
+class SiteServiceTest {
+    private static final UUID SITE_ID = UUID.randomUUID();
+    private static final UUID USER_ID = UUID.randomUUID();
+    private static final UUID KEYCLOAK_ID = UUID.randomUUID();
+    private static final UUID ORGANIZATION_ID = UUID.randomUUID();
+
+    @Mock
+    private SiteRepository siteRepository;
+    @Mock
+    private OrganizationRepositery organizationRepositery;
+    @Mock
+    private UserRepository userRepository;
+    @Mock
+    private OrganizationMemberRepository organizationMemberRepository;
+    @Mock
+    private SiteMapper siteMapper;
+
+    private SiteService siteService;
+
+    @BeforeEach
+    void setUp() {
+        siteService = new SiteService(
+                siteRepository,
+                organizationRepositery,
+                userRepository,
+                organizationMemberRepository,
+                siteMapper,
+                new GeometryFactory(new PrecisionModel(), 4326));
+    }
+
+    @Test
+    void createSiteWithOrganizationLoadsOwnerAndSavesMappedSite() {
+        SiteRequestDto request = siteRequest(ORGANIZATION_ID.toString());
+        Organization organization = Organization.builder().id(ORGANIZATION_ID).build();
+        Site site = new Site();
+        Site savedSite = new Site();
+        SiteResponseDto expected = new SiteResponseDto();
+        when(organizationRepositery.findById(ORGANIZATION_ID)).thenReturn(Optional.of(organization));
+        when(siteMapper.toEntity(request, organization, null)).thenReturn(site);
+        when(siteRepository.saveAndFlush(site)).thenReturn(savedSite);
+        when(siteMapper.mapToDto(savedSite)).thenReturn(expected);
+
+        SiteResponseDto result = siteService.createSite(request, KEYCLOAK_ID.toString());
+
+        assertSame(expected, result);
+        verify(siteMapper).toEntity(request, organization, null);
+        verify(organizationRepositery).findById(ORGANIZATION_ID);
+        verify(userRepository, never()).findByKeycloakId(KEYCLOAK_ID);
+    }
+
+    @Test
+    void createSiteWithoutOrganizationUsesAuthenticatedUser() {
+        SiteRequestDto request = siteRequest(null);
+        User user = User.builder().id(USER_ID).keycloakId(KEYCLOAK_ID).build();
+        Site site = new Site();
+        Site savedSite = new Site();
+        SiteResponseDto expected = new SiteResponseDto();
+        when(userRepository.findByKeycloakId(KEYCLOAK_ID)).thenReturn(Optional.of(user));
+        when(siteMapper.toEntity(request, null, user)).thenReturn(site);
+        when(siteRepository.saveAndFlush(site)).thenReturn(savedSite);
+        when(siteMapper.mapToDto(savedSite)).thenReturn(expected);
+
+        SiteResponseDto result = siteService.createSite(request, KEYCLOAK_ID.toString());
+
+        assertSame(expected, result);
+        verify(siteMapper).toEntity(request, null, user);
+        verify(organizationRepositery, never()).findById(ORGANIZATION_ID);
+    }
+
+    @Test
+    void createSiteWithInvalidOrganizationIdFailsBeforeRepositoryAccess() {
+        SiteRequestDto request = siteRequest("not-a-uuid");
+
+        assertThrows(InvalidUuidException.class,
+                () -> siteService.createSite(request, KEYCLOAK_ID.toString()));
+
+        verifyNoInteractions(organizationRepositery, userRepository, siteRepository, siteMapper);
+    }
+
+    @Test
+    void createSiteWithUnknownOrganizationFailsBeforeMapping() {
+        SiteRequestDto request = siteRequest(ORGANIZATION_ID.toString());
+        when(organizationRepositery.findById(ORGANIZATION_ID)).thenReturn(Optional.empty());
+
+        assertThrows(NotFoundException.class,
+                () -> siteService.createSite(request, KEYCLOAK_ID.toString()));
+
+        verifyNoInteractions(userRepository, siteRepository, siteMapper);
+    }
+
+    @Test
+    void createSiteWithoutOrganizationAndUnknownUserFailsBeforeMapping() {
+        SiteRequestDto request = siteRequest(null);
+        when(userRepository.findByKeycloakId(KEYCLOAK_ID)).thenReturn(Optional.empty());
+
+        assertThrows(NotFoundException.class,
+                () -> siteService.createSite(request, KEYCLOAK_ID.toString()));
+
+        verifyNoInteractions(organizationRepositery, siteRepository, siteMapper);
+    }
+
+    @Test
+    void getSiteByIdReturnsSiteForItsOwner() {
+        Site site = ownedSite();
+        User user = User.builder().id(USER_ID).keycloakId(KEYCLOAK_ID).build();
+        SiteResponseDto expected = new SiteResponseDto();
+        when(siteRepository.findById(SITE_ID)).thenReturn(Optional.of(site));
+        when(userRepository.findByKeycloakId(KEYCLOAK_ID)).thenReturn(Optional.of(user));
+        when(siteMapper.mapToDto(site)).thenReturn(expected);
+
+        SiteResponseDto result = siteService.getSiteById(SITE_ID.toString(), KEYCLOAK_ID.toString());
+
+        assertSame(expected, result);
+        verify(organizationMemberRepository, never())
+                .existsByIdOrganizationIdAndIdUserId(ORGANIZATION_ID, USER_ID);
+    }
+
+    @Test
+    void getSiteByIdReturnsOrganizationSiteForMember() {
+        Site site = Site.builder()
+                .id(SITE_ID)
+                .ownerOrganization(Organization.builder().id(ORGANIZATION_ID).build())
+                .build();
+        User user = User.builder().id(USER_ID).keycloakId(KEYCLOAK_ID).build();
+        SiteResponseDto expected = new SiteResponseDto();
+        when(siteRepository.findById(SITE_ID)).thenReturn(Optional.of(site));
+        when(userRepository.findByKeycloakId(KEYCLOAK_ID)).thenReturn(Optional.of(user));
+        when(organizationMemberRepository.existsByIdOrganizationIdAndIdUserId(ORGANIZATION_ID, USER_ID))
+                .thenReturn(true);
+        when(siteMapper.mapToDto(site)).thenReturn(expected);
+
+        SiteResponseDto result = siteService.getSiteById(SITE_ID.toString(), KEYCLOAK_ID.toString());
+
+        assertSame(expected, result);
+        verify(organizationMemberRepository).existsByIdOrganizationIdAndIdUserId(ORGANIZATION_ID, USER_ID);
+    }
+
+    @Test
+    void getSiteByIdHidesSiteFromNonOwnerAndNonMember() {
+        Site site = Site.builder()
+                .id(SITE_ID)
+                .ownerOrganization(Organization.builder().id(ORGANIZATION_ID).build())
+                .build();
+        User user = User.builder().id(USER_ID).keycloakId(KEYCLOAK_ID).build();
+        when(siteRepository.findById(SITE_ID)).thenReturn(Optional.of(site));
+        when(userRepository.findByKeycloakId(KEYCLOAK_ID)).thenReturn(Optional.of(user));
+        when(organizationMemberRepository.existsByIdOrganizationIdAndIdUserId(ORGANIZATION_ID, USER_ID))
+                .thenReturn(false);
+
+        assertThrows(NotFoundException.class,
+                () -> siteService.getSiteById(SITE_ID.toString(), KEYCLOAK_ID.toString()));
+
+        verify(siteMapper, never()).mapToDto(site);
+    }
+
+    @Test
+    void getSiteByIdRejectsSiteWithoutOwner() {
+        Site site = Site.builder().id(SITE_ID).build();
+        User user = User.builder().id(USER_ID).keycloakId(KEYCLOAK_ID).build();
+        when(siteRepository.findById(SITE_ID)).thenReturn(Optional.of(site));
+        when(userRepository.findByKeycloakId(KEYCLOAK_ID)).thenReturn(Optional.of(user));
+
+        assertThrows(NotFoundException.class,
+                () -> siteService.getSiteById(SITE_ID.toString(), KEYCLOAK_ID.toString()));
+
+        verifyNoInteractions(organizationMemberRepository, siteMapper);
+    }
+
+    @Test
+    void updateSiteChangesDetailsAndCoordinatesForOwner() {
+        Site site = ownedSite();
+        User user = User.builder().id(USER_ID).keycloakId(KEYCLOAK_ID).build();
+        UpdateSiteRequestDto request = UpdateSiteRequestDto.builder()
+                .name("Updated site")
+                .addressText("New address")
+                .longitude(37.62)
+                .latitude(55.75)
+                .build();
+        SiteResponseDto expected = new SiteResponseDto();
+        when(siteRepository.findById(SITE_ID)).thenReturn(Optional.of(site));
+        when(userRepository.findByKeycloakId(KEYCLOAK_ID)).thenReturn(Optional.of(user));
+        when(siteRepository.saveAndFlush(site)).thenReturn(site);
+        when(siteMapper.mapToDto(site)).thenReturn(expected);
+
+        SiteResponseDto result = siteService.updateSiteById(
+                SITE_ID.toString(), request, KEYCLOAK_ID.toString());
+
+        assertSame(expected, result);
+        assertEquals("Updated site", site.getName());
+        assertEquals("New address", site.getAddressText());
+        assertEquals(37.62, site.getLocation().getX());
+        assertEquals(55.75, site.getLocation().getY());
+        assertEquals(4326, site.getLocation().getSRID());
+        verify(siteRepository).saveAndFlush(site);
+    }
+
+    @Test
+    void deleteSiteSoftDeletesSiteForOwner() {
+        Site site = ownedSite();
+        User user = User.builder().id(USER_ID).keycloakId(KEYCLOAK_ID).build();
+        when(siteRepository.findById(SITE_ID)).thenReturn(Optional.of(site));
+        when(userRepository.findByKeycloakId(KEYCLOAK_ID)).thenReturn(Optional.of(user));
+
+        siteService.deleteSiteById(SITE_ID.toString(), KEYCLOAK_ID.toString());
+
+        assertFalse(site.isActive());
+        verify(siteRepository).save(site);
+        verify(siteRepository, never()).delete(site);
+    }
+
+    @Test
+    void updateSiteRejectsNonMemberWithoutSaving() {
+        Site site = Site.builder()
+                .id(SITE_ID)
+                .ownerOrganization(Organization.builder().id(ORGANIZATION_ID).build())
+                .build();
+        User user = User.builder().id(USER_ID).keycloakId(KEYCLOAK_ID).build();
+        when(siteRepository.findById(SITE_ID)).thenReturn(Optional.of(site));
+        when(userRepository.findByKeycloakId(KEYCLOAK_ID)).thenReturn(Optional.of(user));
+        when(organizationMemberRepository.existsByIdOrganizationIdAndIdUserId(ORGANIZATION_ID, USER_ID))
+                .thenReturn(false);
+
+        assertThrows(NotFoundException.class,
+                () -> siteService.updateSiteById(SITE_ID.toString(), new UpdateSiteRequestDto(),
+                        KEYCLOAK_ID.toString()));
+
+        verify(siteRepository, never()).saveAndFlush(site);
+    }
+
+    @Test
+    void deleteSiteRejectsNonMemberWithoutSaving() {
+        Site site = Site.builder()
+                .id(SITE_ID)
+                .ownerOrganization(Organization.builder().id(ORGANIZATION_ID).build())
+                .isActive(true)
+                .build();
+        User user = User.builder().id(USER_ID).keycloakId(KEYCLOAK_ID).build();
+        when(siteRepository.findById(SITE_ID)).thenReturn(Optional.of(site));
+        when(userRepository.findByKeycloakId(KEYCLOAK_ID)).thenReturn(Optional.of(user));
+        when(organizationMemberRepository.existsByIdOrganizationIdAndIdUserId(ORGANIZATION_ID, USER_ID))
+                .thenReturn(false);
+
+        assertThrows(NotFoundException.class,
+                () -> siteService.deleteSiteById(SITE_ID.toString(), KEYCLOAK_ID.toString()));
+
+        assertTrue(site.isActive());
+        verify(siteRepository, never()).save(site);
+    }
+
+    @Test
+    void getSiteByIdWithUnknownSiteFailsBeforeUserLookup() {
+        when(siteRepository.findById(SITE_ID)).thenReturn(Optional.empty());
+
+        assertThrows(NotFoundException.class,
+                () -> siteService.getSiteById(SITE_ID.toString(), KEYCLOAK_ID.toString()));
+
+        verifyNoInteractions(userRepository, organizationMemberRepository, siteMapper);
+    }
+
+    private static SiteRequestDto siteRequest(String organizationId) {
+        return SiteRequestDto.builder()
+                .ownerOrganizationId(organizationId)
+                .name("Site")
+                .addressText("Address")
+                .longitude(37.62)
+                .latitude(55.75)
+                .build();
+    }
+
+    private static Site ownedSite() {
+        return Site.builder()
+                .id(SITE_ID)
+                .ownerUser(User.builder().id(USER_ID).build())
+                .name("Site")
+                .addressText("Address")
+                .isActive(true)
+                .build();
+    }
+}
