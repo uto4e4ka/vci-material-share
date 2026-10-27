@@ -11,6 +11,7 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
 import com.vci_material_share.vci_material_share.common.exception.BusinessException;
+import com.vci_material_share.vci_material_share.common.exception.ForbiddenException;
 import com.vci_material_share.vci_material_share.common.exception.InvalidEnumValueException;
 import com.vci_material_share.vci_material_share.common.exception.InvalidUuidException;
 import com.vci_material_share.vci_material_share.common.exception.KeycloakError;
@@ -26,6 +27,14 @@ public class GlobalExceptionHandler {
         return ResponseEntity.status(HttpStatus.NOT_FOUND)
                 .body(new ErrorResponse(
                         "NOT_FOUND",
+                        ex.getMessage()));
+    }
+
+    @ExceptionHandler(ForbiddenException.class)
+    public ResponseEntity<ErrorResponse> handleForbidden(ForbiddenException ex) {
+        return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                .body(new ErrorResponse(
+                        "FORBIDDEN",
                         ex.getMessage()));
     }
 

@@ -7,6 +7,7 @@ import org.locationtech.jts.geom.GeometryFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.vci_material_share.vci_material_share.common.exception.ForbiddenException;
 import com.vci_material_share.vci_material_share.common.exception.NotFoundException;
 import com.vci_material_share.vci_material_share.common.util.UuidUtils;
 import com.vci_material_share.vci_material_share.domain.Organization;
@@ -43,12 +44,18 @@ public class SiteService {
             org = organizationRepositery.findById(orgId)
                     .orElseThrow(() -> new NotFoundException(Organization.class.getSimpleName(),
                             dto.getOwnerOrganizationId()));
+            UUID keycloakUuid = UuidUtils.parseUuid(keycloakId, "keycloakId");
+            user = userRepository.findByKeycloakId(keycloakUuid)
+                    .orElseThrow(() -> new NotFoundException(User.class.getSimpleName(), keycloakId));
+            if (!organizationMemberRepository.existsByIdOrganizationIdAndIdUserId(orgId, user.getId())) {
+                throw new ForbiddenException("Пользователь не является участником организации");
+            }
         } else {
             UUID keycloakUuid = UuidUtils.parseUuid(keycloakId, "keycloakId");
             user = userRepository.findByKeycloakId(keycloakUuid)
                     .orElseThrow(() -> new NotFoundException(User.class.getSimpleName(), keycloakId));
         }
-        Site site = siteMapper.toEntity(dto, org, user);
+        Site site = siteMapper.toEntity(dto, org, org == null ? user : null);
         return siteMapper.mapToDto(siteRepository.saveAndFlush(site));
     }
 

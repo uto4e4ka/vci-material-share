@@ -22,6 +22,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import com.vci_material_share.vci_material_share.common.exception.InvalidUuidException;
+import com.vci_material_share.vci_material_share.common.exception.ForbiddenException;
 import com.vci_material_share.vci_material_share.common.exception.NotFoundException;
 import com.vci_material_share.vci_material_share.domain.Organization;
 import com.vci_material_share.vci_material_share.domain.Site;
@@ -70,10 +71,14 @@ class SiteServiceTest {
     void createSiteWithOrganizationLoadsOwnerAndSavesMappedSite() {
         SiteRequestDto request = siteRequest(ORGANIZATION_ID.toString());
         Organization organization = Organization.builder().id(ORGANIZATION_ID).build();
+        User user = User.builder().id(USER_ID).keycloakId(KEYCLOAK_ID).build();
         Site site = new Site();
         Site savedSite = new Site();
         SiteResponseDto expected = new SiteResponseDto();
         when(organizationRepositery.findById(ORGANIZATION_ID)).thenReturn(Optional.of(organization));
+        when(userRepository.findByKeycloakId(KEYCLOAK_ID)).thenReturn(Optional.of(user));
+        when(organizationMemberRepository.existsByIdOrganizationIdAndIdUserId(ORGANIZATION_ID, USER_ID))
+                .thenReturn(true);
         when(siteMapper.toEntity(request, organization, null)).thenReturn(site);
         when(siteRepository.saveAndFlush(site)).thenReturn(savedSite);
         when(siteMapper.mapToDto(savedSite)).thenReturn(expected);
@@ -83,7 +88,7 @@ class SiteServiceTest {
         assertSame(expected, result);
         verify(siteMapper).toEntity(request, organization, null);
         verify(organizationRepositery).findById(ORGANIZATION_ID);
-        verify(userRepository, never()).findByKeycloakId(KEYCLOAK_ID);
+        verify(organizationMemberRepository).existsByIdOrganizationIdAndIdUserId(ORGANIZATION_ID, USER_ID);
     }
 
     @Test
@@ -124,6 +129,23 @@ class SiteServiceTest {
                 () -> siteService.createSite(request, KEYCLOAK_ID.toString()));
 
         verifyNoInteractions(userRepository, siteRepository, siteMapper);
+    }
+
+    @Test
+    void createSiteForOrganizationRejectsNonMemberBeforeMappingOrSaving() {
+        SiteRequestDto request = siteRequest(ORGANIZATION_ID.toString());
+        Organization organization = Organization.builder().id(ORGANIZATION_ID).build();
+        User user = User.builder().id(USER_ID).keycloakId(KEYCLOAK_ID).build();
+        when(organizationRepositery.findById(ORGANIZATION_ID)).thenReturn(Optional.of(organization));
+        when(userRepository.findByKeycloakId(KEYCLOAK_ID)).thenReturn(Optional.of(user));
+        when(organizationMemberRepository.existsByIdOrganizationIdAndIdUserId(ORGANIZATION_ID, USER_ID))
+                .thenReturn(false);
+
+        assertThrows(ForbiddenException.class,
+                () -> siteService.createSite(request, KEYCLOAK_ID.toString()));
+
+        verify(organizationMemberRepository).existsByIdOrganizationIdAndIdUserId(ORGANIZATION_ID, USER_ID);
+        verifyNoInteractions(siteRepository, siteMapper);
     }
 
     @Test

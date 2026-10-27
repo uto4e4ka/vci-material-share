@@ -74,6 +74,7 @@ public class JwtCookieFilter extends OncePerRequestFilter {
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
             throws ServletException, IOException {
+        SecurityContextHolder.clearContext();
         String accessToken = getCookieValue(request, ACCESS_COOKIE);
         String refreshToken = getCookieValue(request, REFRESH_COOKIE);
 

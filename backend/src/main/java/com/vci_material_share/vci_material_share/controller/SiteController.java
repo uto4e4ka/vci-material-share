@@ -10,6 +10,7 @@ import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -28,38 +29,34 @@ public class SiteController {
     private final SiteService siteService;
 
     @PostMapping
+    @ResponseStatus(HttpStatus.CREATED)
     public SiteResponseDto createSite(@Valid @RequestBody SiteRequestDto dto, @AuthenticationPrincipal Jwt jwt) {
-        String keycloakId = jwt.getSubject();
-        if (keycloakId == null || keycloakId.isBlank()) {
-            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Токен не содержит sub");
-        }
-        return siteService.createSite(dto, keycloakId);
+        return siteService.createSite(dto, requireKeycloakId(jwt));
     }
 
     @GetMapping
     public SiteResponseDto getSiteById(@RequestParam String id, @AuthenticationPrincipal Jwt jwt) {
-        String keycloakId = jwt.getSubject();
-        if (keycloakId == null || keycloakId.isBlank()) {
-            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Токен не содержит sub");
-        }
-        return siteService.getSiteById(id, keycloakId);
+        return siteService.getSiteById(id, requireKeycloakId(jwt));
     }
 
     @PutMapping
-    public SiteResponseDto updateSiteById(@RequestParam String id, @RequestBody UpdateSiteRequestDto dto, @AuthenticationPrincipal Jwt jwt){
-        String keycloakId = jwt.getSubject();
-        if (keycloakId == null || keycloakId.isBlank()) {
-            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Токен не содержит sub");
-        }
-        return siteService.updateSiteById(id, dto, keycloakId);
+    public SiteResponseDto updateSiteById(@RequestParam String id, @Valid @RequestBody UpdateSiteRequestDto dto, @AuthenticationPrincipal Jwt jwt){
+        return siteService.updateSiteById(id, dto, requireKeycloakId(jwt));
     }
 
     @DeleteMapping
     public void deleteSiteById(@RequestParam String id, @AuthenticationPrincipal Jwt jwt){
+        siteService.deleteSiteById(id, requireKeycloakId(jwt));
+    }
+
+    private String requireKeycloakId(Jwt jwt) {
+        if (jwt == null) {
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Отсутствует токен");
+        }
         String keycloakId = jwt.getSubject();
         if (keycloakId == null || keycloakId.isBlank()) {
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Токен не содержит sub");
         }
-        siteService.deleteSiteById(id, keycloakId);
+        return keycloakId;
     }
 }

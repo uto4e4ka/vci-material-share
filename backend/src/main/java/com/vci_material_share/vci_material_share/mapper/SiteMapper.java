@@ -36,7 +36,7 @@ public class SiteMapper {
     public SiteResponseDto mapToDto(Site site){
         return SiteResponseDto.builder()
             .id(site.getId().toString())
-            .ownerUserId(site.getOwnerUser().getId().toString())
+            .ownerUserId(site.getOwnerUser() != null ? site.getOwnerUser().getId().toString() : null)
             .ownerOrganizationId(site.getOwnerOrganization() != null ? site.getOwnerOrganization().getId().toString() : null)
             .name(site.getName())
             .addressText(site.getAddressText())
