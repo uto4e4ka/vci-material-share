@@ -1,7 +1,6 @@
 package com.vci_material_share.vci_material_share.domain;
 
 import java.time.OffsetDateTime;
-import java.util.List;
 import java.util.UUID;
 
 import jakarta.persistence.*;

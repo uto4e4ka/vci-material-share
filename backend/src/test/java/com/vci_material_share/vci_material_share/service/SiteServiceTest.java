@@ -79,14 +79,14 @@ class SiteServiceTest {
         when(userRepository.findByKeycloakId(KEYCLOAK_ID)).thenReturn(Optional.of(user));
         when(organizationMemberRepository.existsByIdOrganizationIdAndIdUserId(ORGANIZATION_ID, USER_ID))
                 .thenReturn(true);
-        when(siteMapper.toEntity(request, organization, null)).thenReturn(site);
+        when(siteMapper.toEntity(request, organization, user)).thenReturn(site);
         when(siteRepository.saveAndFlush(site)).thenReturn(savedSite);
         when(siteMapper.mapToDto(savedSite)).thenReturn(expected);
 
         SiteResponseDto result = siteService.createSite(request, KEYCLOAK_ID.toString());
 
         assertSame(expected, result);
-        verify(siteMapper).toEntity(request, organization, null);
+        verify(siteMapper).toEntity(request, organization, user);
         verify(organizationRepositery).findById(ORGANIZATION_ID);
         verify(organizationMemberRepository).existsByIdOrganizationIdAndIdUserId(ORGANIZATION_ID, USER_ID);
     }
