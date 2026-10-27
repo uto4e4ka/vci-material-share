@@ -11,7 +11,9 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
 import com.vci_material_share.vci_material_share.common.exception.BusinessException;
+import com.vci_material_share.vci_material_share.common.exception.ForbiddenException;
 import com.vci_material_share.vci_material_share.common.exception.InvalidEnumValueException;
+import com.vci_material_share.vci_material_share.common.exception.InvalidUuidException;
 import com.vci_material_share.vci_material_share.common.exception.KeycloakError;
 import com.vci_material_share.vci_material_share.common.exception.NotFoundException;
 import com.vci_material_share.vci_material_share.common.exception.ValidationException;
@@ -28,11 +30,27 @@ public class GlobalExceptionHandler {
                         ex.getMessage()));
     }
 
+    @ExceptionHandler(ForbiddenException.class)
+    public ResponseEntity<ErrorResponse> handleForbidden(ForbiddenException ex) {
+        return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                .body(new ErrorResponse(
+                        "FORBIDDEN",
+                        ex.getMessage()));
+    }
+
     @ExceptionHandler(InvalidEnumValueException.class)
     public ResponseEntity<ErrorResponse> handleInvalidEnum(RuntimeException ex) {
         return ResponseEntity.status(HttpStatus.BAD_REQUEST)
                 .body(new ErrorResponse(
                         "INVALID_ENUM_VALUE",
+                        ex.getMessage()));
+    }
+
+    @ExceptionHandler(InvalidUuidException.class)
+    public ResponseEntity<ErrorResponse> handleInvalidUuid(RuntimeException ex) {
+        return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+                .body(new ErrorResponse(
+                        "INVALID_UUID",
                         ex.getMessage()));
     }
 
