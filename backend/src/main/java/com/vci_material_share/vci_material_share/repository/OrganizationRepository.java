@@ -6,6 +6,6 @@ import org.springframework.data.jpa.repository.JpaRepository;
 
 import com.vci_material_share.vci_material_share.domain.Organization;
 
-public interface OrganizationRepositery extends JpaRepository<Organization, UUID>{
+public interface OrganizationRepository extends JpaRepository<Organization, UUID>{
     
 }

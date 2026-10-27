@@ -7,6 +7,8 @@ import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
+import java.util.List;
+
 @Data 
 @Builder 
 @AllArgsConstructor 
@@ -15,13 +17,12 @@ public class UserDto {
     private String id;
     @JsonProperty("keycloak_id")
     private String keycloakId;
-    private String role;
     private String phone;
     private String email;
     @JsonProperty("full_name")
     private String fullName;
     @JsonProperty("company_name")
-    private String companyName;
+    private List<OrganizationDto> organisations;
     @JsonProperty("created_at")
     private String createdAt;
 }

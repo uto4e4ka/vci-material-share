@@ -61,6 +61,7 @@ public class AuthController {
     @Value("${app.cookie.refresh-max-age:1800}")
     private int refreshMaxAge;
 
+
     @PostMapping("/register")
     @ResponseStatus(HttpStatus.CREATED)
     public UserDto register(@Valid @RequestBody RegisterRequest request, @AuthenticationPrincipal Jwt jwt) {

@@ -32,7 +32,7 @@ import com.vci_material_share.vci_material_share.dto.site.SiteResponseDto;
 import com.vci_material_share.vci_material_share.dto.site.UpdateSiteRequestDto;
 import com.vci_material_share.vci_material_share.mapper.SiteMapper;
 import com.vci_material_share.vci_material_share.repository.OrganizationMemberRepository;
-import com.vci_material_share.vci_material_share.repository.OrganizationRepositery;
+import com.vci_material_share.vci_material_share.repository.OrganizationRepository;
 import com.vci_material_share.vci_material_share.repository.SiteRepository;
 import com.vci_material_share.vci_material_share.repository.UserRepository;
 
@@ -46,7 +46,7 @@ class SiteServiceTest {
     @Mock
     private SiteRepository siteRepository;
     @Mock
-    private OrganizationRepositery organizationRepositery;
+    private OrganizationRepository organizationRepositery;
     @Mock
     private UserRepository userRepository;
     @Mock

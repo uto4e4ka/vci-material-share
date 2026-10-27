@@ -20,7 +20,4 @@ public class RegisterRequest {
     @Pattern(regexp = "^\\+?[0-9\\s\\-().]{7,20}$", message = "Некорректный формат телефона")
     @NotBlank(message = "Телефон обязателен")
     private String phone;
-    @JsonProperty("company_name")
-    private String companyName;
-    private String role;
 }

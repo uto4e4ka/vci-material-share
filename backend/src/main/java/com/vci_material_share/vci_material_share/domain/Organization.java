@@ -1,20 +1,13 @@
 package com.vci_material_share.vci_material_share.domain;
 
 import java.time.OffsetDateTime;
+import java.util.List;
 import java.util.UUID;
 
+import jakarta.persistence.*;
 import org.hibernate.annotations.Generated;
 import org.hibernate.generator.EventType;
 
-import jakarta.persistence.Column;
-import jakarta.persistence.Entity;
-import jakarta.persistence.FetchType;
-import jakarta.persistence.GeneratedValue;
-import jakarta.persistence.GenerationType;
-import jakarta.persistence.Id;
-import jakarta.persistence.JoinColumn;
-import jakarta.persistence.ManyToOne;
-import jakarta.persistence.Table;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Getter;
@@ -40,7 +33,7 @@ public class Organization {
     private String inn;
 
     @Column(name = "legal_address", nullable = false)
-    private String legalAddres;
+    private String legalAddress;
 
     @Column(name = "phone", nullable = false)
     private String phone;
@@ -61,4 +54,5 @@ public class Organization {
 
     @Column(name = "updated_at", insertable = false, updatable = false)
     private OffsetDateTime updatedAt;
+
 }
