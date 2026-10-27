@@ -10,11 +10,18 @@ services:
       POSTGRES_PASSWORD: postgres
 
     ports:
-      - "5432:5432"
+      # Порт на хосте можно сменить, если 5432 занят локальным PostgreSQL: POSTGRES_PORT=5433
+      - "${POSTGRES_PORT:-5432}:5432"
 
     volumes:
       - postgres_data:/var/lib/postgresql/data
       - ./resources/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d app"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
 
   keycloak:
       image: quay.io/keycloak/keycloak:26.0
@@ -25,12 +32,63 @@ services:
         KC_BOOTSTRAP_ADMIN_USERNAME: admin
         KC_BOOTSTRAP_ADMIN_PASSWORD: admin
         KC_HTTP_PORT: 8081
+        # Внешний адрес, который видит браузер. От него зависит iss в токенах,
+        # поэтому он одинаковый и для браузера, и для бэкенда внутри Docker-сети
+        KC_HOSTNAME: http://localhost:8081
+        # Бэкенд ходит в Keycloak по внутреннему адресу http://keycloak:8081
+        KC_HOSTNAME_BACKCHANNEL_DYNAMIC: "true"
+        KC_HEALTH_ENABLED: "true"
       ports:
         - "8081:8081"
       volumes:
         - keycloak_data:/opt/keycloak/data
         - ./resources:/opt/keycloak/data/import:ro
         - ./keycloak/providers/materialshare-theme.jar:/opt/keycloak/providers/materialshare-theme.jar:ro
+      healthcheck:
+        # В образе Keycloak нет curl, проверяем /health/ready на порту управления средствами bash
+        test:
+          - CMD-SHELL
+          - >-
+            exec 3<>/dev/tcp/127.0.0.1/9000 &&
+            printf 'GET /health/ready HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n' >&3 &&
+            grep -q '"UP"' <&3
+        interval: 10s
+        timeout: 5s
+        retries: 30
+        start_period: 20s
+
+  backend:
+    build: ./backend
+    container_name: backend
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      keycloak:
+        condition: service_healthy
+    environment:
+      DB_URL: jdbc:postgresql://postgres:5432/app
+      DB_USERNAME: postgres
+      DB_PASSWORD: postgres
+      # Запросы бэкенда к Keycloak (обмен кода, обновление токенов, выход) — по внутреннему адресу
+      KEYCLOAK_SERVER_URL: http://keycloak:8081
+      # iss в токенах — внешний адрес Keycloak, ключи подписи берём по внутреннему
+      KEYCLOAK_ISSUER_URI: http://localhost:8081/realms/material-share
+      SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_JWK_SET_URI: http://keycloak:8081/realms/material-share/protocol/openid-connect/certs
+      FRONTEND_ORIGIN: http://localhost:3000
+      FRONTEND_CALLBACK_URI: http://localhost:3000/callback
+    ports:
+      - "8080:8080"
+
+  frontend:
+    build: ./frontend
+    container_name: frontend
+    restart: unless-stopped
+    depends_on:
+      - backend
+    ports:
+      # Порт 3000 должен совпадать с redirect_uri клиента spring-backend в Keycloak
+      - "3000:80"
 
 volumes:
   postgres_data:
