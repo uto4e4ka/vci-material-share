@@ -18,7 +18,7 @@ import com.vci_material_share.vci_material_share.dto.site.SiteResponseDto;
 import com.vci_material_share.vci_material_share.dto.site.UpdateSiteRequestDto;
 import com.vci_material_share.vci_material_share.mapper.SiteMapper;
 import com.vci_material_share.vci_material_share.repository.OrganizationMemberRepository;
-import com.vci_material_share.vci_material_share.repository.OrganizationRepositery;
+import com.vci_material_share.vci_material_share.repository.OrganizationRepository;
 import com.vci_material_share.vci_material_share.repository.SiteRepository;
 import com.vci_material_share.vci_material_share.repository.UserRepository;
 
@@ -28,7 +28,7 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 public class SiteService {
     private final SiteRepository siteRepository;
-    private final OrganizationRepositery organizationRepositery;
+    private final OrganizationRepository organizationRepositery;
     private final UserRepository userRepository;
     private final OrganizationMemberRepository organizationMemberRepository;
     private final SiteMapper siteMapper;
