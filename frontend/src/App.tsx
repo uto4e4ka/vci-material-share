@@ -169,11 +169,8 @@ const StubPage = ({ title }: { title: string }) => <PagePlaceholder title={title
 const AppLayout = () => {
   const isDesktop = useMediaQuery('(min-width: 768px)');
   const location = useLocation();
-  const [mobileOpen, setMobileOpen] = useState(false);
-
-  useEffect(() => {
-    setMobileOpen(false);
-  }, [location.pathname]);
+  const [menuPath, setMenuPath] = useState<string | null>(null);
+  const mobileOpen = menuPath === location.pathname;
 
   useEffect(() => {
     document.body.style.overflow = !isDesktop && mobileOpen ? 'hidden' : '';
@@ -184,14 +181,16 @@ const AppLayout = () => {
 
   const layout = (
     <div className="min-h-screen">
-      <NavigationMenu mobileOpen={mobileOpen} onMobileClose={() => setMobileOpen(false)} />
+        <NavigationMenu mobileOpen={mobileOpen} onMobileClose={() => setMenuPath(null)} />
       {!isDesktop && (
         <header className="sticky top-0 z-30 h-14 bg-white border-b border-gray-200 px-2 flex items-center">
           <button
             type="button"
             className="w-11 h-11 flex items-center justify-center rounded-lg hover:bg-gray-50"
             aria-label={mobileOpen ? 'Закрыть меню' : 'Открыть меню'}
-            onClick={() => setMobileOpen((open) => !open)}
+              onClick={() =>
+                setMenuPath((path) => (path === location.pathname ? null : location.pathname))
+              }
           >
             {mobileOpen ? (
               <span className="text-2xl leading-none text-gray-800">×</span>

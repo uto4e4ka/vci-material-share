@@ -145,10 +145,6 @@ export const NavigationMenu: React.FC<NavigationMenuProps> = ({
   useEffect(() => () => clearTimer(), []);
 
   useEffect(() => {
-    if (!isDesktop) setExpanded(false);
-  }, [isDesktop]);
-
-  useEffect(() => {
     if (!isDesktop || canHover || !expanded) return;
 
     const onPointerDown = (event: MouseEvent) => {
