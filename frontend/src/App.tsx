@@ -33,25 +33,16 @@ const DEFAULT_CENTER = { lat: 55.751244, lng: 37.618423 };
 const MapPage = () => {
   const [userCenter, setUserCenter] = useState(DEFAULT_CENTER);
   const [locationName, setLocationName] = useState('Москва');
-  const [isLocating, setIsLocating] = useState(false);
+  // Геолокацию запрашиваем сразу при открытии страницы, поэтому изначально «определяем»
+  const [isLocating, setIsLocating] = useState(() => 'geolocation' in navigator);
 
   const [selectedMaterial, setSelectedMaterial] = useState<Material | null>(null);
   const [selectedCategory, setSelectedCategory] = useState<string>('');
   const [dealTypes, setDealTypes] = useState({ free: true, sale: true });
   const [radius, setRadius] = useState<number>(0);
 
-  useEffect(() => {
-    handleUseMyLocation();
-  }, []);
-
-  const handleUseMyLocation = () => {
-    if (!navigator.geolocation) {
-      alert('Ваш браузер не поддерживает геолокацию.');
-      return;
-    }
-
-    setIsLocating(true);
-
+  // Состояние меняется только в колбэках геолокации, а не синхронно
+  const requestGeolocation = () => {
     navigator.geolocation.getCurrentPosition(
       (position) => {
         const newCoords = {
@@ -73,6 +64,20 @@ const MapPage = () => {
       }
     );
   };
+
+  const handleUseMyLocation = () => {
+    if (!navigator.geolocation) {
+      alert('Ваш браузер не поддерживает геолокацию.');
+      return;
+    }
+    setIsLocating(true);
+    requestGeolocation();
+  };
+
+  // При открытии страницы пробуем определить местоположение пользователя
+  useEffect(() => {
+    if ('geolocation' in navigator) requestGeolocation();
+  }, []);
 
   const handleSearchLocation = async (query: string) => {
     try {
