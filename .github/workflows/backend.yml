@@ -55,4 +55,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - run: docker compose build backend
+      # В ветках без Dockerfile бэкенда (например, dev-back до слияния с dev) шаг пропускается
+      - name: Сборка образа
+        if: hashFiles('backend/Dockerfile') != ''
+        run: docker compose build backend
