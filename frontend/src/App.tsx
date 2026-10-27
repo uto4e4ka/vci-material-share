@@ -118,7 +118,7 @@ const MapPage = () => {
   });
 
   return (
-    <div className="flex flex-col h-full w-full overflow-hidden">
+    <div className="flex flex-col h-[calc(100vh-3.5rem)] md:h-screen w-full overflow-hidden">
       <Header />
       <div className="flex flex-1 overflow-hidden">
         <Sidebar
@@ -207,7 +207,7 @@ const AppLayout = () => {
           </h1>
         </header>
       )}
-      <main className={isDesktop ? 'pl-[88px] h-screen overflow-auto' : 'min-h-[calc(100vh-3.5rem)]'}>
+      <main className={isDesktop ? 'pl-[88px]' : undefined}>
         <Outlet />
       </main>
     </div>

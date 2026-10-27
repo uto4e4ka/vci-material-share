@@ -117,8 +117,8 @@ export const NavigationMenu: React.FC<NavigationMenuProps> = ({
   const isDesktop = useMediaQuery('(min-width: 768px)');
   const canHover = useMediaQuery('(hover: hover) and (pointer: fine)');
 
-  const role = menuRoleFromAuth(me?.user?.role ?? (me?.registered ? 'user' : null));
-  const items = getNavItemsForRole(role === 'guest' ? 'user' : role);
+  const role = menuRoleFromAuth(me?.user?.role);
+  const items = getNavItemsForRole(role);
   const activeId = getActiveNavId(location.pathname);
 
   const [expanded, setExpanded] = useState(false);

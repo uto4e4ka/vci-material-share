@@ -1,4 +1,4 @@
-export type MenuRole = 'guest' | 'user' | 'admin';
+export type MenuRole = 'user' | 'admin';
 
 export type NavItemId =
   | 'home'
@@ -17,8 +17,9 @@ export interface NavItem {
 }
 
 export const NAV_ITEMS: NavItem[] = [
-  { id: 'home', to: '/', label: 'Главная', roles: ['guest', 'user', 'admin'] },
-  { id: 'map', to: '/map', label: 'Карта', roles: ['guest', 'user', 'admin'] },
+  { id: 'home', to: '/', label: 'Главная', roles: ['user', 'admin'] },
+  { id: 'map', to: '/map', label: 'Карта', roles: ['user', 'admin'] },
+  // Склад и площадки только у пользователя: админ смотрит чужие данные через «Администрирование».
   { id: 'warehouse', to: '/warehouse', label: 'Склад', roles: ['user'] },
   { id: 'sites', to: '/sites', label: 'Мои площадки', roles: ['user'] },
   { id: 'sales', to: '/sales', label: 'Продажи', roles: ['user', 'admin'] },
@@ -27,9 +28,7 @@ export const NAV_ITEMS: NavItem[] = [
 ];
 
 export function menuRoleFromAuth(role?: string | null): MenuRole {
-  if (role === 'admin') return 'admin';
-  if (!role) return 'guest';
-  return 'user';
+  return role === 'admin' ? 'admin' : 'user';
 }
 
 export function getNavItemsForRole(role: MenuRole): NavItem[] {
