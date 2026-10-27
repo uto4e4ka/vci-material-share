@@ -4,12 +4,10 @@ import java.util.List;
 import java.util.UUID;
 
 import com.vci_material_share.vci_material_share.domain.Organization;
-import com.vci_material_share.vci_material_share.domain.OrganizationMember;
 import com.vci_material_share.vci_material_share.domain.User;
 import com.vci_material_share.vci_material_share.dto.UserDto;
 import com.vci_material_share.vci_material_share.dto.auth.RegisterRequest;
-import com.vci_material_share.vci_material_share.repository.UserRepository;
-import org.jboss.resteasy.annotations.Query;
+
 
 public class UserMapper {
     public static User mapToEntity(RegisterRequest request, String keycloakId, String email) {
