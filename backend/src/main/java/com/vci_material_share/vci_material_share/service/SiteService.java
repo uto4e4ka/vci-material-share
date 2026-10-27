@@ -55,7 +55,7 @@ public class SiteService {
             user = userRepository.findByKeycloakId(keycloakUuid)
                     .orElseThrow(() -> new NotFoundException(User.class.getSimpleName(), keycloakId));
         }
-        Site site = siteMapper.toEntity(dto, org, org == null ? user : null);
+        Site site = siteMapper.toEntity(dto, org, user);
         return siteMapper.mapToDto(siteRepository.saveAndFlush(site));
     }
 
