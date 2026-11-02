@@ -36,25 +36,14 @@ const DEFAULT_CENTER = { lat: 55.751244, lng: 37.618423 };
 const MapPage = () => {
   const [userCenter, setUserCenter] = useState(DEFAULT_CENTER);
   const [locationName, setLocationName] = useState('Москва');
-  const [isLocating, setIsLocating] = useState(false);
+  const [isLocating, setIsLocating] = useState(() => 'geolocation' in navigator);
 
   const [selectedMaterial, setSelectedMaterial] = useState<Material | null>(null);
   const [selectedCategory, setSelectedCategory] = useState<string>('');
   const [dealTypes, setDealTypes] = useState({ free: true, sale: true });
   const [radius, setRadius] = useState<number>(0);
 
-  useEffect(() => {
-    handleUseMyLocation();
-  }, []);
-
-  const handleUseMyLocation = () => {
-    if (!navigator.geolocation) {
-      alert('Ваш браузер не поддерживает геолокацию.');
-      return;
-    }
-
-    setIsLocating(true);
-
+  const requestGeolocation = () => {
     navigator.geolocation.getCurrentPosition(
       (position) => {
         const newCoords = {
@@ -76,6 +65,19 @@ const MapPage = () => {
       }
     );
   };
+
+  const handleUseMyLocation = () => {
+    if (!navigator.geolocation) {
+      alert('Ваш браузер не поддерживает геолокацию.');
+      return;
+    }
+    setIsLocating(true);
+    requestGeolocation();
+  };
+
+  useEffect(() => {
+    if ('geolocation' in navigator) requestGeolocation();
+  }, []);
 
   const handleSearchLocation = async (query: string) => {
     try {
@@ -169,18 +171,14 @@ const AppLayout = () => {
   const isDesktop = useMediaQuery('(min-width: 768px)');
   const location = useLocation();
   const [menuPath, setMenuPath] = useState<string | null>(null);
-  const mobileOpen = menuPath === location.pathname;
+  const mobileOpen = !isDesktop && menuPath === location.pathname;
 
   useEffect(() => {
-    document.body.style.overflow = !isDesktop && mobileOpen ? 'hidden' : '';
+    document.body.style.overflow = mobileOpen ? 'hidden' : '';
     return () => {
       document.body.style.overflow = '';
     };
-  }, [isDesktop, mobileOpen]);
-
-  useEffect(() => {
-    if (isDesktop) setMenuPath(null);
-  }, [isDesktop]);
+  }, [mobileOpen]);
 
   useEffect(() => {
     if (!mobileOpen) return;
