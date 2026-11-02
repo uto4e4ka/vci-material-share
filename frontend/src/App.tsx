@@ -1,8 +1,8 @@
 import { useState, useEffect } from 'react';
 import { BrowserRouter, Routes, Route, Navigate, Outlet, useLocation } from 'react-router-dom';
 import { NavigationMenu } from './components/NavigationMenu';
-import { Header } from './components/Header';
 import { Sidebar } from './components/Sidebar';
+import { TopBar } from './components/home/TopBar';
 import { Map } from './components/Map';
 import { PagePlaceholder } from './components/PagePlaceholder';
 import { MOCK_MATERIALS, type Material } from './data/mockMaterials';
@@ -118,8 +118,7 @@ const MapPage = () => {
   });
 
   return (
-    <div className="flex flex-col h-[calc(100vh-3.5rem)] md:h-screen w-full overflow-hidden">
-      <Header />
+    <div className="flex flex-col h-[calc(100vh-4rem)] w-full overflow-hidden">
       <div className="flex flex-1 overflow-hidden">
         <Sidebar
           materials={filteredMaterials}
@@ -179,35 +178,61 @@ const AppLayout = () => {
     };
   }, [isDesktop, mobileOpen]);
 
+  useEffect(() => {
+    if (isDesktop) setMenuPath(null);
+  }, [isDesktop]);
+
+  useEffect(() => {
+    if (!mobileOpen) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setMenuPath(null);
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [mobileOpen]);
+
   const layout = (
     <div className="min-h-screen">
-        <NavigationMenu mobileOpen={mobileOpen} onMobileClose={() => setMenuPath(null)} />
+      <NavigationMenu mobileOpen={mobileOpen} onMobileClose={() => setMenuPath(null)} />
       {!isDesktop && (
-        <header className="sticky top-0 z-30 h-14 bg-white border-b border-gray-200 px-2 flex items-center">
+        <header className="sticky top-0 z-[60] h-14 bg-white border-b border-gray-200 px-2 flex items-center gap-1">
           <button
             type="button"
             className="w-11 h-11 flex items-center justify-center rounded-lg hover:bg-gray-50"
             aria-label={mobileOpen ? 'Закрыть меню' : 'Открыть меню'}
-              onClick={() =>
-                setMenuPath((path) => (path === location.pathname ? null : location.pathname))
-              }
+            onClick={() =>
+              setMenuPath((path) => (path === location.pathname ? null : location.pathname))
+            }
           >
             {mobileOpen ? (
               <span className="text-2xl leading-none text-gray-800">×</span>
             ) : (
-              <span className="flex flex-col gap-1.5" aria-hidden>
-                <span className="block w-5 h-0.5 bg-gray-800" />
-                <span className="block w-5 h-0.5 bg-gray-800" />
-                <span className="block w-5 h-0.5 bg-gray-800" />
-              </span>
+              <svg
+                xmlns="http://www.w3.org/2000/svg"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                className="w-6 h-6 text-gray-800"
+                aria-hidden
+              >
+                <path d="M4 7h16M4 12h16M4 17h16" />
+              </svg>
             )}
           </button>
-          <h1 className="flex-1 text-center font-semibold text-gray-900 truncate pr-11">
+          <h1 className="flex-1 text-center font-medium text-gray-900 truncate">
             {getPageTitle(location.pathname)}
           </h1>
+          <TopBar mode="mobile" />
         </header>
       )}
       <main className={isDesktop ? 'pl-[88px]' : undefined}>
+        {isDesktop && (
+          <div className="sticky top-0 z-20">
+            <TopBar />
+          </div>
+        )}
         <Outlet />
       </main>
     </div>

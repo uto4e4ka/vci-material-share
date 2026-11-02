@@ -61,6 +61,11 @@ export function getPageTitle(pathname: string): string {
   if (id) return titles[id];
   if (pathname.startsWith('/profile')) return 'Профиль';
   if (pathname.startsWith('/organizations')) return 'Организации';
+  if (pathname.startsWith('/planning')) return 'Планирование';
+  if (pathname.startsWith('/directory')) return 'Справочник';
+  if (pathname.startsWith('/create-lot')) return 'Создание лота';
+  if (pathname.startsWith('/my-lots')) return 'Мои лоты';
+  if (pathname.startsWith('/bookings')) return 'Бронирования';
   if (pathname.startsWith('/404')) return 'Страница не найдена';
   return 'MaterialShare';
 }

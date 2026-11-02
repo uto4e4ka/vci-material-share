@@ -9,6 +9,7 @@ import {
   type NavItemId,
 } from '../config/nav';
 import { useMediaQuery } from '../hooks/useMediaQuery';
+import { ContextSwitcher } from './ContextSwitcher';
 import logoIcon from '../assets/logo_main.png';
 
 interface NavigationMenuProps {
@@ -95,7 +96,7 @@ function NavItemLink({
       } ${
         isActive
           ? 'bg-emerald-50 text-emerald-600 font-medium'
-          : 'text-gray-600 hover:bg-gray-50 hover:text-gray-900'
+          : 'text-gray-600 active:bg-gray-50 md:hover:bg-gray-50 md:hover:text-gray-900'
       }`}
     >
       <div className={`flex items-center justify-center shrink-0 ${showLabel ? 'w-12 ml-3' : 'w-full'}`}>
@@ -124,6 +125,7 @@ export const NavigationMenu: React.FC<NavigationMenuProps> = ({
   const [expanded, setExpanded] = useState(false);
   const panelRef = useRef<HTMLElement>(null);
   const collapseTimer = useRef<number | null>(null);
+  const swipeStartX = useRef<number | null>(null);
 
   const clearTimer = () => {
     if (collapseTimer.current !== null) {
@@ -180,15 +182,31 @@ export const NavigationMenu: React.FC<NavigationMenuProps> = ({
       <div className="fixed inset-0 z-50 md:hidden">
         <button
           type="button"
-          className="absolute inset-0 bg-black/40"
+          className="absolute inset-0 top-14 bg-black/40"
           aria-label="Закрыть меню"
           onClick={onMobileClose}
         />
-        <aside className="relative h-full w-[min(100%,320px)] bg-white shadow-xl flex flex-col overflow-y-auto">
+        <aside
+          className="absolute top-14 bottom-0 left-0 w-[min(100%,320px)] bg-white shadow-xl flex flex-col overflow-y-auto"
+          onTouchStart={(event) => {
+            swipeStartX.current = event.changedTouches[0]?.clientX ?? null;
+          }}
+          onTouchEnd={(event) => {
+            const start = swipeStartX.current;
+            swipeStartX.current = null;
+            const end = event.changedTouches[0]?.clientX;
+            if (start != null && end != null && start - end > 50) onMobileClose();
+          }}
+        >
           <div className="h-14 flex items-center gap-2 px-4">
             <img src={logoIcon} alt="" className="w-10 h-10 object-contain" />
             <span className="font-semibold text-lg text-gray-900">MaterialShare</span>
           </div>
+          {role === 'user' && (
+            <div className="px-4 pb-3">
+              <ContextSwitcher className="h-11 w-full min-h-[44px] rounded-xl border border-gray-200 bg-white px-3 text-sm text-gray-900" />
+            </div>
+          )}
           {navList(true, onMobileClose)}
         </aside>
       </div>

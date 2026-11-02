@@ -1,7 +1,6 @@
 import React from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ACTION_ITEMS, OFFERS } from '../data/mockDashboard';
-import { TopBar } from '../components/home/TopBar';
 import { StatCards } from '../components/home/StatCards';
 import { ActionRequired } from '../components/home/ActionRequired';
 import { NearbyOffers } from '../components/home/NearbyOffers';
@@ -21,10 +20,6 @@ export const HomePage: React.FC = () => {
   return (
     <div className="min-h-screen bg-[#F2F2F7] px-6 py-4">
       <div className="mx-auto max-w-[1786px] flex flex-col gap-5">
-        <div className="hidden md:block">
-          <TopBar />
-        </div>
-
         <div className="flex flex-wrap items-center justify-between gap-4 px-1">
           <div>
             <h1 className="text-[28px] font-bold text-gray-900">Добрый день{name ? `, ${name}` : ''}</h1>
