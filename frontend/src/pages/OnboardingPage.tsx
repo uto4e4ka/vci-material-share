@@ -3,6 +3,7 @@ import { Navigate, useNavigate } from 'react-router-dom';
 import { ApiError, apiFetch } from '../api/client';
 import { useAuth } from '../auth/AuthContext';
 import { FullScreenSpinner } from '../auth/RequireAuth';
+import { consumeReturnPath, peekReturnPath } from '../auth/returnPath';
 
 type Role = 'BUYER' | 'SELLER' | 'BOTH';
 
@@ -30,7 +31,7 @@ export const OnboardingPage: React.FC = () => {
 
   if (status === 'loading') return <FullScreenSpinner />;
   if (status === 'anonymous') return <Navigate to="/welcome" replace />;
-  if (status === 'authenticated') return <Navigate to="/" replace />;
+  if (status === 'authenticated') return <Navigate to={peekReturnPath() ?? '/'} replace />;
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -48,7 +49,7 @@ export const OnboardingPage: React.FC = () => {
         }),
       });
       await refresh();
-      navigate('/', { replace: true });
+      navigate(consumeReturnPath(), { replace: true });
     } catch (err) {
       if (err instanceof ApiError && err.body && typeof err.body === 'object' && 'fields' in err.body) {
         setFieldErrors(err.body.fields as Record<string, string>);

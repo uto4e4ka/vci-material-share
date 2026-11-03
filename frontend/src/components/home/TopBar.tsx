@@ -1,6 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { useAuth } from '../../auth/AuthContext';
+import { redirectToKeycloak } from '../../auth/keycloak';
+import { saveReturnPath } from '../../auth/returnPath';
 import { initials, shortName } from '../../auth/userName';
 import { getPageTitle } from '../../config/nav';
 import { ContextSwitcher } from '../ContextSwitcher';
@@ -9,8 +11,37 @@ import { Icon } from './ui';
 type TopBarMode = 'desktop' | 'mobile';
 
 export const TopBar: React.FC<{ mode?: TopBarMode }> = ({ mode = 'desktop' }) => {
-  const { me, logout } = useAuth();
+  const { status, me, logout } = useAuth();
   const location = useLocation();
+  const isGuest = status !== 'authenticated';
+
+  const goAuth = (mode: 'login' | 'register') => {
+    saveReturnPath(`${location.pathname}${location.search}`);
+    redirectToKeycloak(mode);
+  };
+
+  const guestActions = (
+    <div className={`flex items-center ${mode === 'mobile' ? 'gap-1' : 'gap-2 shrink-0'}`}>
+      <button
+        type="button"
+        onClick={() => goAuth('login')}
+        className={`rounded-xl font-medium text-gray-900 hover:bg-gray-50 ${
+          mode === 'mobile' ? 'px-2 py-1.5 text-xs' : 'h-10 px-4 text-sm border border-gray-200 bg-white'
+        }`}
+      >
+        Войти
+      </button>
+      <button
+        type="button"
+        onClick={() => goAuth('register')}
+        className={`rounded-xl font-medium text-white bg-green-600 hover:bg-green-700 ${
+          mode === 'mobile' ? 'px-2 py-1.5 text-xs' : 'h-10 px-4 text-sm'
+        }`}
+      >
+        Регистрация
+      </button>
+    </div>
+  );
   const [menuOpen, setMenuOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
   const fullName = me?.user?.full_name ?? me?.name;
@@ -95,8 +126,12 @@ export const TopBar: React.FC<{ mode?: TopBarMode }> = ({ mode = 'desktop' }) =>
         <button type="button" className="p-2 rounded-xl text-gray-700 hover:bg-gray-50" aria-label="Поиск">
           <Icon name="search" className="w-5 h-5" />
         </button>
-        {bell}
-        {profileMenu}
+        {isGuest ? guestActions : (
+          <>
+            {bell}
+            {profileMenu}
+          </>
+        )}
       </div>
     );
   }
@@ -114,9 +149,15 @@ export const TopBar: React.FC<{ mode?: TopBarMode }> = ({ mode = 'desktop' }) =>
           className="w-full bg-transparent outline-none text-gray-900 placeholder:text-gray-500"
         />
       </label>
-      <ContextSwitcher className="h-10 rounded-xl border border-gray-200 bg-white px-3 text-sm text-gray-900" />
-      {bell}
-      {profileMenu}
+      {isGuest ? (
+        guestActions
+      ) : (
+        <>
+          <ContextSwitcher className="h-10 rounded-xl border border-gray-200 bg-white px-3 text-sm text-gray-900" />
+          {bell}
+          {profileMenu}
+        </>
+      )}
     </header>
   );
 };

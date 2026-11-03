@@ -11,7 +11,8 @@ import { WelcomePage } from './pages/WelcomePage';
 import { CallbackPage } from './pages/CallbackPage';
 import { OnboardingPage } from './pages/OnboardingPage';
 import { AuthProvider } from './auth/AuthProvider';
-import { RequireAuth } from './auth/RequireAuth';
+import { RequireAuth, FullScreenSpinner } from './auth/RequireAuth';
+import { useAuth } from './auth/AuthContext';
 import { getPageTitle } from './config/nav';
 import { useMediaQuery } from './hooks/useMediaQuery';
 
@@ -168,6 +169,7 @@ const StubPage = ({ title }: { title: string }) => <PagePlaceholder title={title
 
 // Оболочка закрытой части приложения: боковое меню + страница
 const AppLayout = () => {
+  const { status } = useAuth();
   const isDesktop = useMediaQuery('(min-width: 768px)');
   const location = useLocation();
   const [menuPath, setMenuPath] = useState<string | null>(null);
@@ -235,7 +237,8 @@ const AppLayout = () => {
       </main>
     </div>
   );
-  return <RequireAuth>{layout}</RequireAuth>;
+  if (status === 'loading') return <FullScreenSpinner />;
+  return layout;
 };
 
 // Главный компонент приложения
@@ -252,26 +255,28 @@ export default function App() {
           <Route element={<AppLayout />}>
             <Route path="/" element={<HomePage />} />
             <Route path="/map" element={<MapPage />} />
-            <Route path="/profile" element={<StubPage title="Профиль" />} />
-            <Route path="/warehouse" element={<StubPage title="Склад" />} />
-            <Route path="/warehouse/new" element={<StubPage title="Новая позиция склада" />} />
-            <Route path="/warehouse/:id" element={<StubPage title="Позиция склада" />} />
-            <Route path="/sites" element={<StubPage title="Мои площадки" />} />
-            <Route path="/sites/new" element={<StubPage title="Новая площадка" />} />
-            <Route path="/sites/:id" element={<StubPage title="Площадка" />} />
-            <Route path="/sales" element={<StubPage title="Продажи" />} />
-            <Route path="/sales/new" element={<StubPage title="Создание продажи" />} />
-            <Route path="/purchases" element={<StubPage title="Покупки" />} />
-            <Route path="/purchases/new" element={<StubPage title="Создание покупки" />} />
-            <Route path="/deals/:id" element={<StubPage title="Сделка" />} />
-            <Route path="/admin/*" element={<StubPage title="Администрирование" />} />
-            <Route path="/planning" element={<PlanningPage />} />
-            <Route path="/directory" element={<DirectoryPage />} />
-            <Route path="/create-lot" element={<CreateLotPage />} />
-            <Route path="/organizations" element={<OrganizationsPage />} />
-            <Route path="/my-lots" element={<MyLotsPage />} />
-            <Route path="/bookings" element={<BookingsPage />} />
             <Route path="/404" element={<NotFoundPage />} />
+            <Route element={<RequireAuth><Outlet /></RequireAuth>}>
+              <Route path="/profile" element={<StubPage title="Профиль" />} />
+              <Route path="/warehouse" element={<StubPage title="Склад" />} />
+              <Route path="/warehouse/new" element={<StubPage title="Новая позиция склада" />} />
+              <Route path="/warehouse/:id" element={<StubPage title="Позиция склада" />} />
+              <Route path="/sites" element={<StubPage title="Мои площадки" />} />
+              <Route path="/sites/new" element={<StubPage title="Новая площадка" />} />
+              <Route path="/sites/:id" element={<StubPage title="Площадка" />} />
+              <Route path="/sales" element={<StubPage title="Продажи" />} />
+              <Route path="/sales/new" element={<StubPage title="Создание продажи" />} />
+              <Route path="/purchases" element={<StubPage title="Покупки" />} />
+              <Route path="/purchases/new" element={<StubPage title="Создание покупки" />} />
+              <Route path="/deals/:id" element={<StubPage title="Сделка" />} />
+              <Route path="/admin/*" element={<StubPage title="Администрирование" />} />
+              <Route path="/planning" element={<PlanningPage />} />
+              <Route path="/directory" element={<DirectoryPage />} />
+              <Route path="/create-lot" element={<CreateLotPage />} />
+              <Route path="/organizations" element={<OrganizationsPage />} />
+              <Route path="/my-lots" element={<MyLotsPage />} />
+              <Route path="/bookings" element={<BookingsPage />} />
+            </Route>
           </Route>
 
           <Route path="*" element={<Navigate to="/404" replace />} />
