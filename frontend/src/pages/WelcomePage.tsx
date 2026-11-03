@@ -3,7 +3,7 @@ import { Navigate } from 'react-router-dom';
 import logo from '../assets/logo_main.png';
 import { useAuth } from '../auth/AuthContext';
 import { redirectToKeycloak } from '../auth/keycloak';
-import { peekReturnPath } from '../auth/returnPath';
+import { consumeReturnPath } from '../auth/returnPath';
 import { FullScreenSpinner } from '../auth/RequireAuth';
 
 // Стартовая страница для неавторизованных: ведёт на вход или регистрацию в Keycloak
@@ -11,7 +11,7 @@ export const WelcomePage: React.FC = () => {
   const { status } = useAuth();
 
   if (status === 'loading') return <FullScreenSpinner />;
-  if (status === 'authenticated') return <Navigate to={peekReturnPath() ?? '/'} replace />;
+  if (status === 'authenticated') return <Navigate to={consumeReturnPath()} replace />;
   if (status === 'onboarding') return <Navigate to="/onboarding" replace />;
 
   return (

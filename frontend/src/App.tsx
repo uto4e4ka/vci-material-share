@@ -121,8 +121,8 @@ const MapPage = () => {
   });
 
   return (
-    <div className="flex flex-col h-[calc(100vh-4rem)] w-full overflow-hidden">
-      <div className="flex flex-1 overflow-hidden">
+    <div className="flex flex-col h-full min-h-0 w-full overflow-hidden">
+      <div className="flex flex-1 min-h-0 overflow-hidden">
         <Sidebar
           materials={filteredMaterials}
           selectedMaterial={selectedMaterial}
@@ -192,10 +192,10 @@ const AppLayout = () => {
   }, [mobileOpen]);
 
   const layout = (
-    <div className="min-h-screen">
+    <div className="h-dvh min-h-0 flex flex-col">
       <NavigationMenu mobileOpen={mobileOpen} onMobileClose={() => setMenuPath(null)} />
       {!isDesktop && (
-        <header className="sticky top-0 z-[60] h-14 bg-white border-b border-gray-200 px-2 flex items-center gap-1">
+        <header className="shrink-0 z-[60] h-14 bg-white border-b border-gray-200 px-2 flex items-center gap-1">
           <button
             type="button"
             className="w-11 h-11 flex items-center justify-center rounded-lg hover:bg-gray-50"
@@ -227,17 +227,20 @@ const AppLayout = () => {
           <TopBar mode="mobile" />
         </header>
       )}
-      <main className={isDesktop ? 'pl-[88px]' : undefined}>
+      <main className={`flex-1 min-h-0 flex flex-col ${isDesktop ? 'pl-[88px]' : ''}`}>
         {isDesktop && (
-          <div className="sticky top-0 z-20">
+          <div className="shrink-0 z-20">
             <TopBar />
           </div>
         )}
-        <Outlet />
+        <div className="flex-1 min-h-0 overflow-auto">
+          <Outlet />
+        </div>
       </main>
     </div>
   );
   if (status === 'loading') return <FullScreenSpinner />;
+  if (status === 'onboarding') return <Navigate to="/onboarding" replace />;
   return layout;
 };
 

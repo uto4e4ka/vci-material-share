@@ -13,7 +13,7 @@ type TopBarMode = 'desktop' | 'mobile';
 export const TopBar: React.FC<{ mode?: TopBarMode }> = ({ mode = 'desktop' }) => {
   const { status, me, logout } = useAuth();
   const location = useLocation();
-  const isGuest = status !== 'authenticated';
+  const isGuest = status === 'anonymous';
 
   const goAuth = (mode: 'login' | 'register') => {
     saveReturnPath(`${location.pathname}${location.search}`);

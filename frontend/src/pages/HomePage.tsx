@@ -17,7 +17,7 @@ export const HomePage: React.FC = () => {
   const navigate = useNavigate();
   const { status, me } = useAuth();
   const name = firstName(me?.user?.full_name ?? me?.name);
-  const isGuest = status !== 'authenticated';
+  const isGuest = status === 'anonymous';
 
   const listLeftover = () => {
     if (isGuest) {
