@@ -1,16 +1,20 @@
 import { useState, useEffect } from 'react';
-import { BrowserRouter, Routes, Route, Navigate, Outlet } from 'react-router-dom';
+import { BrowserRouter, Routes, Route, Navigate, Outlet, useLocation } from 'react-router-dom';
 import { NavigationMenu } from './components/NavigationMenu';
-import { Header } from './components/Header';
 import { Sidebar } from './components/Sidebar';
+import { TopBar } from './components/home/TopBar';
 import { Map } from './components/Map';
+import { PagePlaceholder } from './components/PagePlaceholder';
 import { MOCK_MATERIALS, type Material } from './data/mockMaterials';
 import { HomePage } from './pages/HomePage';
 import { WelcomePage } from './pages/WelcomePage';
 import { CallbackPage } from './pages/CallbackPage';
 import { OnboardingPage } from './pages/OnboardingPage';
 import { AuthProvider } from './auth/AuthProvider';
-import { RequireAuth } from './auth/RequireAuth';
+import { RequireAuth, FullScreenSpinner } from './auth/RequireAuth';
+import { useAuth } from './auth/AuthContext';
+import { getPageTitle } from './config/nav';
+import { useMediaQuery } from './hooks/useMediaQuery';
 
 // Вспомогательная функция расчета расстояния
 function getDistanceFromLatLonInKm(lat1: number, lon1: number, lat2: number, lon2: number) {
@@ -33,7 +37,6 @@ const DEFAULT_CENTER = { lat: 55.751244, lng: 37.618423 };
 const MapPage = () => {
   const [userCenter, setUserCenter] = useState(DEFAULT_CENTER);
   const [locationName, setLocationName] = useState('Москва');
-  // Геолокацию запрашиваем сразу при открытии страницы, поэтому изначально «определяем»
   const [isLocating, setIsLocating] = useState(() => 'geolocation' in navigator);
 
   const [selectedMaterial, setSelectedMaterial] = useState<Material | null>(null);
@@ -41,7 +44,6 @@ const MapPage = () => {
   const [dealTypes, setDealTypes] = useState({ free: true, sale: true });
   const [radius, setRadius] = useState<number>(0);
 
-  // Состояние меняется только в колбэках геолокации, а не синхронно
   const requestGeolocation = () => {
     navigator.geolocation.getCurrentPosition(
       (position) => {
@@ -74,7 +76,6 @@ const MapPage = () => {
     requestGeolocation();
   };
 
-  // При открытии страницы пробуем определить местоположение пользователя
   useEffect(() => {
     if ('geolocation' in navigator) requestGeolocation();
   }, []);
@@ -120,9 +121,8 @@ const MapPage = () => {
   });
 
   return (
-    <div className="flex flex-col h-full w-full overflow-hidden">
-      <Header />
-      <div className="flex flex-1 overflow-hidden">
+    <div className="flex flex-col h-full min-h-0 w-full overflow-hidden">
+      <div className="flex flex-1 min-h-0 overflow-hidden">
         <Sidebar
           materials={filteredMaterials}
           selectedMaterial={selectedMaterial}
@@ -164,17 +164,85 @@ const NotFoundPage = () => (
   </div>
 );
 
+const StubPage = ({ title }: { title: string }) => <PagePlaceholder title={title} />;
+
+
 // Оболочка закрытой части приложения: боковое меню + страница
-const AppLayout = () => (
-  <RequireAuth>
-    <div className="flex min-h-screen">
-      <NavigationMenu />
-      <main className="flex-1 ml-[72px]">
-        <Outlet />
+const AppLayout = () => {
+  const { status } = useAuth();
+  const isDesktop = useMediaQuery('(min-width: 768px)');
+  const location = useLocation();
+  const [menuPath, setMenuPath] = useState<string | null>(null);
+  const mobileOpen = !isDesktop && menuPath === location.pathname;
+
+  useEffect(() => {
+    document.body.style.overflow = mobileOpen ? 'hidden' : '';
+    return () => {
+      document.body.style.overflow = '';
+    };
+  }, [mobileOpen]);
+
+  useEffect(() => {
+    if (!mobileOpen) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setMenuPath(null);
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [mobileOpen]);
+
+  const layout = (
+    <div className="h-dvh min-h-0 flex flex-col">
+      <NavigationMenu mobileOpen={mobileOpen} onMobileClose={() => setMenuPath(null)} />
+      {!isDesktop && (
+        <header className="shrink-0 z-[60] h-14 bg-white border-b border-gray-200 px-2 flex items-center gap-1">
+          <button
+            type="button"
+            className="w-11 h-11 flex items-center justify-center rounded-lg hover:bg-gray-50"
+            aria-label={mobileOpen ? 'Закрыть меню' : 'Открыть меню'}
+            onClick={() =>
+              setMenuPath((path) => (path === location.pathname ? null : location.pathname))
+            }
+          >
+            {mobileOpen ? (
+              <span className="text-2xl leading-none text-gray-800">×</span>
+            ) : (
+              <svg
+                xmlns="http://www.w3.org/2000/svg"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                className="w-6 h-6 text-gray-800"
+                aria-hidden
+              >
+                <path d="M4 7h16M4 12h16M4 17h16" />
+              </svg>
+            )}
+          </button>
+          <h1 className="flex-1 text-center font-medium text-gray-900 truncate">
+            {getPageTitle(location.pathname)}
+          </h1>
+          <TopBar mode="mobile" />
+        </header>
+      )}
+      <main className={`flex-1 min-h-0 flex flex-col ${isDesktop ? 'pl-[88px]' : ''}`}>
+        {isDesktop && (
+          <div className="shrink-0 z-20">
+            <TopBar />
+          </div>
+        )}
+        <div className="flex-1 min-h-0 overflow-auto">
+          <Outlet />
+        </div>
       </main>
     </div>
-  </RequireAuth>
-);
+  );
+  if (status === 'loading') return <FullScreenSpinner />;
+  if (status === 'onboarding') return <Navigate to="/onboarding" replace />;
+  return layout;
+};
 
 // Главный компонент приложения
 export default function App() {
@@ -190,13 +258,28 @@ export default function App() {
           <Route element={<AppLayout />}>
             <Route path="/" element={<HomePage />} />
             <Route path="/map" element={<MapPage />} />
-            <Route path="/planning" element={<PlanningPage />} />
-            <Route path="/directory" element={<DirectoryPage />} />
-            <Route path="/create-lot" element={<CreateLotPage />} />
-            <Route path="/organizations" element={<OrganizationsPage />} />
-            <Route path="/my-lots" element={<MyLotsPage />} />
-            <Route path="/bookings" element={<BookingsPage />} />
             <Route path="/404" element={<NotFoundPage />} />
+            <Route element={<RequireAuth><Outlet /></RequireAuth>}>
+              <Route path="/profile" element={<StubPage title="Профиль" />} />
+              <Route path="/warehouse" element={<StubPage title="Склад" />} />
+              <Route path="/warehouse/new" element={<StubPage title="Новая позиция склада" />} />
+              <Route path="/warehouse/:id" element={<StubPage title="Позиция склада" />} />
+              <Route path="/sites" element={<StubPage title="Мои площадки" />} />
+              <Route path="/sites/new" element={<StubPage title="Новая площадка" />} />
+              <Route path="/sites/:id" element={<StubPage title="Площадка" />} />
+              <Route path="/sales" element={<StubPage title="Продажи" />} />
+              <Route path="/sales/new" element={<StubPage title="Создание продажи" />} />
+              <Route path="/purchases" element={<StubPage title="Покупки" />} />
+              <Route path="/purchases/new" element={<StubPage title="Создание покупки" />} />
+              <Route path="/deals/:id" element={<StubPage title="Сделка" />} />
+              <Route path="/admin/*" element={<StubPage title="Администрирование" />} />
+              <Route path="/planning" element={<PlanningPage />} />
+              <Route path="/directory" element={<DirectoryPage />} />
+              <Route path="/create-lot" element={<CreateLotPage />} />
+              <Route path="/organizations" element={<OrganizationsPage />} />
+              <Route path="/my-lots" element={<MyLotsPage />} />
+              <Route path="/bookings" element={<BookingsPage />} />
+            </Route>
           </Route>
 
           <Route path="*" element={<Navigate to="/404" replace />} />

@@ -1,8 +1,9 @@
 import React, { useState } from 'react';
-import { Navigate, useNavigate } from 'react-router-dom';
+import { Navigate } from 'react-router-dom';
 import { ApiError, apiFetch } from '../api/client';
 import { useAuth } from '../auth/AuthContext';
 import { FullScreenSpinner } from '../auth/RequireAuth';
+import { consumeReturnPath } from '../auth/returnPath';
 
 type Role = 'BUYER' | 'SELLER' | 'BOTH';
 
@@ -18,7 +19,6 @@ const inputClass =
 // Второй шаг регистрации: аккаунт в Keycloak уже есть, создаём профиль в нашей БД (POST /auth/register)
 export const OnboardingPage: React.FC = () => {
   const { status, me, refresh, logout } = useAuth();
-  const navigate = useNavigate();
 
   const [fullName, setFullName] = useState(me?.name ?? '');
   const [phone, setPhone] = useState('');
@@ -30,7 +30,7 @@ export const OnboardingPage: React.FC = () => {
 
   if (status === 'loading') return <FullScreenSpinner />;
   if (status === 'anonymous') return <Navigate to="/welcome" replace />;
-  if (status === 'authenticated') return <Navigate to="/" replace />;
+  if (status === 'authenticated') return <Navigate to={consumeReturnPath()} replace />;
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -48,7 +48,6 @@ export const OnboardingPage: React.FC = () => {
         }),
       });
       await refresh();
-      navigate('/', { replace: true });
     } catch (err) {
       if (err instanceof ApiError && err.body && typeof err.body === 'object' && 'fields' in err.body) {
         setFieldErrors(err.body.fields as Record<string, string>);
