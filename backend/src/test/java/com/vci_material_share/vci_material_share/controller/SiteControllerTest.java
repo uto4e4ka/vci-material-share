@@ -1,5 +1,6 @@
 package com.vci_material_share.vci_material_share.controller;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -8,6 +9,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import java.lang.reflect.Method;
 import java.time.Instant;
 import java.util.UUID;
 
@@ -15,7 +17,10 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -67,6 +72,25 @@ class SiteControllerTest {
 
         assertEquals(expected, result);
         verify(siteService).createSite(request, "organization-id", "keycloak-user-id");
+    }
+
+    @Test
+    void siteEndpointsAreMappedUnderSitesBasePath() {
+        RequestMapping mapping = SiteController.class.getAnnotation(RequestMapping.class);
+
+        assertNotNull(mapping);
+        assertArrayEquals(new String[] { "api/v1/sites" }, mapping.value());
+    }
+
+    @Test
+    void getSiteByIdIsMappedWithIdPathVariable() throws NoSuchMethodException {
+        Method method = SiteController.class
+                .getMethod("getSiteById", String.class, String.class, Jwt.class);
+        GetMapping mapping = method.getAnnotation(GetMapping.class);
+
+        assertNotNull(mapping);
+        assertArrayEquals(new String[] { "/{id}" }, mapping.value());
+        assertNotNull(method.getParameters()[0].getAnnotation(PathVariable.class));
     }
 
     @Test

@@ -1,6 +1,7 @@
 package com.vci_material_share.vci_material_share.service;
 
 import java.time.OffsetDateTime;
+import java.util.List;
 import java.util.UUID;
 
 import org.locationtech.jts.geom.Coordinate;
@@ -15,6 +16,7 @@ import com.vci_material_share.vci_material_share.common.util.UuidUtils;
 import com.vci_material_share.vci_material_share.domain.Organization;
 import com.vci_material_share.vci_material_share.domain.Site;
 import com.vci_material_share.vci_material_share.domain.User;
+import com.vci_material_share.vci_material_share.domain.enum_custom.DealStatus;
 import com.vci_material_share.vci_material_share.dto.site.Location;
 import com.vci_material_share.vci_material_share.dto.site.SiteContextDto;
 import com.vci_material_share.vci_material_share.dto.site.SiteRequestDto;
@@ -25,24 +27,31 @@ import com.vci_material_share.vci_material_share.repository.OrganizationMemberRe
 import com.vci_material_share.vci_material_share.repository.OrganizationRepository;
 import com.vci_material_share.vci_material_share.repository.SiteRepository;
 import com.vci_material_share.vci_material_share.repository.UserRepository;
+import com.vci_material_share.vci_material_share.repository.WarehousItemRepository;
 
 import lombok.RequiredArgsConstructor;
 
 @Service
 @RequiredArgsConstructor
 public class SiteService {
+
+    private static final List<DealStatus> ACTIVE_DEAL_STATUSES =
+            List.of(DealStatus.PROPOSED, DealStatus.REQUESTED, DealStatus.CONFIRMED);
+
     private final SiteRepository siteRepository;
-    private final OrganizationRepository organizationRepositery;
     private final UserRepository userRepository;
+    private final OrganizationRepository organizationRepositery;
+    private final WarehousItemRepository warehousItemRepository;
     private final OrganizationMemberRepository organizationMemberRepository;
-    private final SiteMapper siteMapper;
     private final GeometryFactory geometryFactory;
+    private final SiteMapper siteMapper;
 
     @Transactional
     public SiteResponseDto createSite(SiteRequestDto dto, String organizationId, String keycloakId) {
         SiteContextDto context = resolveContext(organizationId, keycloakId);
         Site site = siteMapper.toEntity(dto, context.getOrganization(), context.getUser());
-        return siteMapper.mapToDto(siteRepository.saveAndFlush(site));
+        Site saved = siteRepository.saveAndFlush(site);
+        return siteMapper.mapToDto(saved, 0L, false);
     }
 
     @Transactional(readOnly = true)
@@ -56,7 +65,7 @@ public class SiteService {
             throw new NotFoundException(Site.class.getSimpleName(), siteId);
         }
 
-        return siteMapper.mapToDto(site);
+        return mapWithStats(site);
     }
 
     @Transactional
@@ -84,10 +93,11 @@ public class SiteService {
             }
             site.setLocation(geometryFactory.createPoint(
                     new Coordinate(location.getLon(), location.getLat())));
-
-            site.setUpdatedAt(OffsetDateTime.now());
         }
-        return siteMapper.mapToDto(siteRepository.saveAndFlush(site));
+
+        site.setUpdatedAt(OffsetDateTime.now());
+        Site saved = siteRepository.saveAndFlush(site);
+        return mapWithStats(saved);
     }
 
     @Transactional
@@ -104,6 +114,19 @@ public class SiteService {
         site.setActive(false);
         site.setUpdatedAt(OffsetDateTime.now());
         siteRepository.save(site);
+    }
+
+    private SiteResponseDto mapWithStats(Site site) {
+        UUID ownerUserId = site.getOwnerUser() != null ? site.getOwnerUser().getId() : null;
+        UUID ownerOrgId  = site.getOwnerOrganization() != null ? site.getOwnerOrganization().getId() : null;
+
+        long positionCount = warehousItemRepository
+                .countActiveByOwnerUserOrOwnerOrganization(ownerUserId, ownerOrgId);
+
+        boolean hasActiveDeals = siteRepository
+                .existsActiveDealsBySiteId(site.getId(), ACTIVE_DEAL_STATUSES);
+
+        return siteMapper.mapToDto(site, positionCount, hasActiveDeals);
     }
 
     private SiteContextDto resolveContext(String organizationId, String keycloakId) {

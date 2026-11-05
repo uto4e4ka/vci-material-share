@@ -27,7 +27,7 @@ public class SiteResponseDto {
     @JsonProperty("updated_at")
     private String updateAt;
     @JsonProperty("position_count")
-    private int positionCount;
+    private long positionCount;
     @JsonProperty("has_active_deals")
     private boolean hasActiveDeals;
 }

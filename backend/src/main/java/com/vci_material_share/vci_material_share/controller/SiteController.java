@@ -6,6 +6,7 @@ import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
@@ -25,7 +26,7 @@ import lombok.RequiredArgsConstructor;
 
 @RestController
 @RequiredArgsConstructor
-@RequestMapping("api/v1/site")
+@RequestMapping("api/v1/sites")
 public class SiteController {
     public static final String ORGANIZATION_CONTEXT_HEADER = "X-Organization-Id";
 
@@ -40,9 +41,9 @@ public class SiteController {
         return siteService.createSite(dto, organizationId, requireKeycloakId(jwt));
     }
 
-    @GetMapping
+    @GetMapping("/{id}")
     public SiteResponseDto getSiteById(
-            @RequestParam String id,
+            @PathVariable String id,
             @RequestHeader(value = ORGANIZATION_CONTEXT_HEADER, required = false) String organizationId,
             @AuthenticationPrincipal Jwt jwt) {
         return siteService.getSiteById(id, organizationId, requireKeycloakId(jwt));

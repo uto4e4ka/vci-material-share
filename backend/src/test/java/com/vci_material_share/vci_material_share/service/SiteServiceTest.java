@@ -11,6 +11,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -30,6 +31,7 @@ import com.vci_material_share.vci_material_share.common.exception.NotFoundExcept
 import com.vci_material_share.vci_material_share.domain.Organization;
 import com.vci_material_share.vci_material_share.domain.Site;
 import com.vci_material_share.vci_material_share.domain.User;
+import com.vci_material_share.vci_material_share.domain.enum_custom.DealStatus;
 import com.vci_material_share.vci_material_share.dto.site.Location;
 import com.vci_material_share.vci_material_share.dto.site.SiteRequestDto;
 import com.vci_material_share.vci_material_share.dto.site.SiteResponseDto;
@@ -39,6 +41,7 @@ import com.vci_material_share.vci_material_share.repository.OrganizationMemberRe
 import com.vci_material_share.vci_material_share.repository.OrganizationRepository;
 import com.vci_material_share.vci_material_share.repository.SiteRepository;
 import com.vci_material_share.vci_material_share.repository.UserRepository;
+import com.vci_material_share.vci_material_share.repository.WarehousItemRepository;
 
 @ExtendWith(MockitoExtension.class)
 class SiteServiceTest {
@@ -46,6 +49,8 @@ class SiteServiceTest {
     private static final UUID USER_ID = UUID.randomUUID();
     private static final UUID KEYCLOAK_ID = UUID.randomUUID();
     private static final UUID ORGANIZATION_ID = UUID.randomUUID();
+    private static final List<DealStatus> ACTIVE_DEAL_STATUSES =
+            List.of(DealStatus.PROPOSED, DealStatus.REQUESTED, DealStatus.CONFIRMED);
 
     @Mock
     private SiteRepository siteRepository;
@@ -53,6 +58,8 @@ class SiteServiceTest {
     private OrganizationRepository organizationRepositery;
     @Mock
     private UserRepository userRepository;
+    @Mock
+    private WarehousItemRepository warehousItemRepository;
     @Mock
     private OrganizationMemberRepository organizationMemberRepository;
     @Mock
@@ -64,11 +71,12 @@ class SiteServiceTest {
     void setUp() {
         siteService = new SiteService(
                 siteRepository,
-                organizationRepositery,
                 userRepository,
+                organizationRepositery,
+                warehousItemRepository,
                 organizationMemberRepository,
-                siteMapper,
-                new GeometryFactory(new PrecisionModel(), 4326));
+                new GeometryFactory(new PrecisionModel(), 4326),
+                siteMapper);
     }
 
     @Test
@@ -85,12 +93,14 @@ class SiteServiceTest {
                 .thenReturn(true);
         when(siteMapper.toEntity(request, organization, user)).thenReturn(site);
         when(siteRepository.saveAndFlush(site)).thenReturn(savedSite);
-        when(siteMapper.mapToDto(savedSite)).thenReturn(expected);
+        when(siteMapper.mapToDto(savedSite, 0L, false)).thenReturn(expected);
 
         SiteResponseDto result = siteService.createSite(request, ORGANIZATION_ID.toString(), KEYCLOAK_ID.toString());
 
         assertSame(expected, result);
         verify(siteMapper).toEntity(request, organization, user);
+        verify(siteMapper).mapToDto(savedSite, 0L, false);
+        verifyNoInteractions(warehousItemRepository);
         verify(organizationRepositery).findById(ORGANIZATION_ID);
         verify(organizationMemberRepository).existsByIdOrganizationIdAndIdUserId(ORGANIZATION_ID, USER_ID);
     }
@@ -105,12 +115,14 @@ class SiteServiceTest {
         when(userRepository.findByKeycloakId(KEYCLOAK_ID)).thenReturn(Optional.of(user));
         when(siteMapper.toEntity(request, null, user)).thenReturn(site);
         when(siteRepository.saveAndFlush(site)).thenReturn(savedSite);
-        when(siteMapper.mapToDto(savedSite)).thenReturn(expected);
+        when(siteMapper.mapToDto(savedSite, 0L, false)).thenReturn(expected);
 
         SiteResponseDto result = siteService.createSite(request, null, KEYCLOAK_ID.toString());
 
         assertSame(expected, result);
         verify(siteMapper).toEntity(request, null, user);
+        verify(siteMapper).mapToDto(savedSite, 0L, false);
+        verifyNoInteractions(warehousItemRepository);
         verify(organizationRepositery, never()).findById(ORGANIZATION_ID);
     }
 
@@ -170,7 +182,8 @@ class SiteServiceTest {
         SiteResponseDto expected = new SiteResponseDto();
         when(siteRepository.findById(SITE_ID)).thenReturn(Optional.of(site));
         when(userRepository.findByKeycloakId(KEYCLOAK_ID)).thenReturn(Optional.of(user));
-        when(siteMapper.mapToDto(site)).thenReturn(expected);
+        stubPersonalStats(0L, false);
+        when(siteMapper.mapToDto(site, 0L, false)).thenReturn(expected);
 
         SiteResponseDto result = siteService.getSiteById(SITE_ID.toString(), null, KEYCLOAK_ID.toString());
 
@@ -180,13 +193,33 @@ class SiteServiceTest {
     }
 
     @Test
+    void getSiteByIdMapsWarehousePositionAndActiveDealStats() {
+        Site site = ownedSite();
+        User user = User.builder().id(USER_ID).keycloakId(KEYCLOAK_ID).build();
+        SiteResponseDto expected = new SiteResponseDto();
+        when(siteRepository.findById(SITE_ID)).thenReturn(Optional.of(site));
+        when(userRepository.findByKeycloakId(KEYCLOAK_ID)).thenReturn(Optional.of(user));
+        stubPersonalStats(4L, true);
+        when(siteMapper.mapToDto(site, 4L, true)).thenReturn(expected);
+
+        SiteResponseDto result = siteService.getSiteById(SITE_ID.toString(), null, KEYCLOAK_ID.toString());
+
+        assertSame(expected, result);
+        verify(warehousItemRepository)
+                .countActiveByOwnerUserOrOwnerOrganization(USER_ID, null);
+        verify(siteRepository).existsActiveDealsBySiteId(SITE_ID, ACTIVE_DEAL_STATUSES);
+        verify(siteMapper).mapToDto(site, 4L, true);
+    }
+
+    @Test
     void getSiteByIdTreatsBlankOrganizationHeaderAsPersonalContext() {
         Site site = ownedSite();
         User user = User.builder().id(USER_ID).keycloakId(KEYCLOAK_ID).build();
         SiteResponseDto expected = new SiteResponseDto();
         when(siteRepository.findById(SITE_ID)).thenReturn(Optional.of(site));
         when(userRepository.findByKeycloakId(KEYCLOAK_ID)).thenReturn(Optional.of(user));
-        when(siteMapper.mapToDto(site)).thenReturn(expected);
+        stubPersonalStats(0L, false);
+        when(siteMapper.mapToDto(site, 0L, false)).thenReturn(expected);
 
         SiteResponseDto result = siteService.getSiteById(SITE_ID.toString(), " ", KEYCLOAK_ID.toString());
 
@@ -208,13 +241,16 @@ class SiteServiceTest {
         when(userRepository.findByKeycloakId(KEYCLOAK_ID)).thenReturn(Optional.of(user));
         when(organizationMemberRepository.existsByIdOrganizationIdAndIdUserId(ORGANIZATION_ID, USER_ID))
                 .thenReturn(true);
-        when(siteMapper.mapToDto(site)).thenReturn(expected);
+        stubOrganizationStats(ORGANIZATION_ID, 0L, false);
+        when(siteMapper.mapToDto(site, 0L, false)).thenReturn(expected);
 
         SiteResponseDto result = siteService.getSiteById(
                 SITE_ID.toString(), ORGANIZATION_ID.toString(), KEYCLOAK_ID.toString());
 
         assertSame(expected, result);
         verify(organizationMemberRepository).existsByIdOrganizationIdAndIdUserId(ORGANIZATION_ID, USER_ID);
+        verify(warehousItemRepository)
+                .countActiveByOwnerUserOrOwnerOrganization(null, ORGANIZATION_ID);
     }
 
     @Test
@@ -248,7 +284,7 @@ class SiteServiceTest {
                 () -> siteService.getSiteById(
                         SITE_ID.toString(), ORGANIZATION_ID.toString(), KEYCLOAK_ID.toString()));
 
-        verify(siteMapper, never()).mapToDto(site);
+        verifyNoInteractions(siteMapper);
     }
 
     @Test
@@ -270,7 +306,7 @@ class SiteServiceTest {
                 () -> siteService.getSiteById(
                         SITE_ID.toString(), ORGANIZATION_ID.toString(), KEYCLOAK_ID.toString()));
 
-        verify(siteMapper, never()).mapToDto(site);
+        verifyNoInteractions(siteMapper);
     }
 
     @Test
@@ -291,7 +327,7 @@ class SiteServiceTest {
                 () -> siteService.getSiteById(
                         SITE_ID.toString(), ORGANIZATION_ID.toString(), KEYCLOAK_ID.toString()));
 
-        verify(siteMapper, never()).mapToDto(site);
+        verifyNoInteractions(siteMapper);
     }
 
     @Test
@@ -323,7 +359,8 @@ class SiteServiceTest {
         when(siteRepository.findById(SITE_ID)).thenReturn(Optional.of(site));
         when(userRepository.findByKeycloakId(KEYCLOAK_ID)).thenReturn(Optional.of(user));
         when(siteRepository.saveAndFlush(site)).thenReturn(site);
-        when(siteMapper.mapToDto(site)).thenReturn(expected);
+        stubPersonalStats(0L, false);
+        when(siteMapper.mapToDto(site, 0L, false)).thenReturn(expected);
 
         SiteResponseDto result = siteService.updateSiteById(
                 SITE_ID.toString(), request, null, KEYCLOAK_ID.toString());
@@ -351,7 +388,8 @@ class SiteServiceTest {
         when(siteRepository.findById(SITE_ID)).thenReturn(Optional.of(site));
         when(userRepository.findByKeycloakId(KEYCLOAK_ID)).thenReturn(Optional.of(user));
         when(siteRepository.saveAndFlush(site)).thenReturn(site);
-        when(siteMapper.mapToDto(site)).thenReturn(expected);
+        stubPersonalStats(0L, false);
+        when(siteMapper.mapToDto(site, 0L, false)).thenReturn(expected);
 
         SiteResponseDto result = siteService.updateSiteById(
                 SITE_ID.toString(), request, null, KEYCLOAK_ID.toString());
@@ -377,7 +415,8 @@ class SiteServiceTest {
         when(siteRepository.findById(SITE_ID)).thenReturn(Optional.of(site));
         when(userRepository.findByKeycloakId(KEYCLOAK_ID)).thenReturn(Optional.of(user));
         when(siteRepository.saveAndFlush(site)).thenReturn(site);
-        when(siteMapper.mapToDto(site)).thenReturn(expected);
+        stubPersonalStats(0L, false);
+        when(siteMapper.mapToDto(site, 0L, false)).thenReturn(expected);
 
         SiteResponseDto result = siteService.updateSiteById(
                 SITE_ID.toString(), request, null, KEYCLOAK_ID.toString());
@@ -419,7 +458,8 @@ class SiteServiceTest {
         when(siteRepository.findById(SITE_ID)).thenReturn(Optional.of(site));
         when(userRepository.findByKeycloakId(KEYCLOAK_ID)).thenReturn(Optional.of(user));
         when(siteRepository.saveAndFlush(site)).thenReturn(site);
-        when(siteMapper.mapToDto(site)).thenReturn(expected);
+        stubPersonalStats(0L, false);
+        when(siteMapper.mapToDto(site, 0L, false)).thenReturn(expected);
 
         SiteResponseDto result = siteService.updateSiteById(
                 SITE_ID.toString(), new UpdateSiteRequestDto(), null, KEYCLOAK_ID.toString());
@@ -498,6 +538,20 @@ class SiteServiceTest {
                 () -> siteService.getSiteById(SITE_ID.toString(), null, KEYCLOAK_ID.toString()));
 
         verifyNoInteractions(userRepository, organizationMemberRepository, siteMapper);
+    }
+
+    private void stubPersonalStats(long positionCount, boolean hasActiveDeals) {
+        when(warehousItemRepository.countActiveByOwnerUserOrOwnerOrganization(USER_ID, null))
+                .thenReturn(positionCount);
+        when(siteRepository.existsActiveDealsBySiteId(SITE_ID, ACTIVE_DEAL_STATUSES))
+                .thenReturn(hasActiveDeals);
+    }
+
+    private void stubOrganizationStats(UUID organizationId, long positionCount, boolean hasActiveDeals) {
+        when(warehousItemRepository.countActiveByOwnerUserOrOwnerOrganization(null, organizationId))
+                .thenReturn(positionCount);
+        when(siteRepository.existsActiveDealsBySiteId(SITE_ID, ACTIVE_DEAL_STATUSES))
+                .thenReturn(hasActiveDeals);
     }
 
     private static SiteRequestDto siteRequest() {
