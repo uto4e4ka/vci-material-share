@@ -28,7 +28,7 @@ public class SiteMapper {
         siteBuilder
                 .name(dto.getName())
                 .addressText(dto.getAddressText())
-                .location(geometryFactory.createPoint(new Coordinate(dto.getLongitude(), dto.getLatitude())));
+                .location(geometryFactory.createPoint(new Coordinate(dto.getLocation().getLon(), dto.getLocation().getLat())));
 
         return siteBuilder.build();
     }

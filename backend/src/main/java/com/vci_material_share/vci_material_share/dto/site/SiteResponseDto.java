@@ -20,7 +20,14 @@ public class SiteResponseDto {
     private String name;
     @JsonProperty("address_text")
     private String addressText;
+    private Location location;
     private boolean isActive;
     @JsonProperty("created_at")
     private String createdAt;
+    @JsonProperty("updated_at")
+    private String updateAt;
+    @JsonProperty("position_count")
+    private int positionCount;
+    @JsonProperty("has_active_deals")
+    private boolean hasActiveDeals;
 }

@@ -1,6 +1,7 @@
 package com.vci_material_share.vci_material_share.controller;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
@@ -14,6 +15,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -65,6 +67,30 @@ class SiteControllerTest {
 
         assertEquals(expected, result);
         verify(siteService).createSite(request, "organization-id", "keycloak-user-id");
+    }
+
+    @Test
+    void updateSiteIsMappedAsPatch() throws NoSuchMethodException {
+        PatchMapping mapping = SiteController.class
+                .getMethod("updateSiteById", String.class, UpdateSiteRequestDto.class, String.class, Jwt.class)
+                .getAnnotation(PatchMapping.class);
+
+        assertNotNull(mapping);
+    }
+
+    @Test
+    void updateSitePassesContextToService() {
+        String siteId = UUID.randomUUID().toString();
+        UpdateSiteRequestDto request = new UpdateSiteRequestDto();
+        Jwt jwt = jwtWithSubject("keycloak-user-id");
+        SiteResponseDto expected = new SiteResponseDto();
+        when(siteService.updateSiteById(siteId, request, "organization-id", "keycloak-user-id"))
+                .thenReturn(expected);
+
+        SiteResponseDto result = siteController.updateSiteById(siteId, request, "organization-id", jwt);
+
+        assertEquals(expected, result);
+        verify(siteService).updateSiteById(siteId, request, "organization-id", "keycloak-user-id");
     }
 
     @Test

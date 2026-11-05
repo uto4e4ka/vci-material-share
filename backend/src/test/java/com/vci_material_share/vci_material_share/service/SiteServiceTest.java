@@ -2,6 +2,7 @@ package com.vci_material_share.vci_material_share.service;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -333,6 +334,7 @@ class SiteServiceTest {
         assertEquals(37.62, site.getLocation().getX());
         assertEquals(55.75, site.getLocation().getY());
         assertEquals(4326, site.getLocation().getSRID());
+        assertNotNull(site.getUpdatedAt());
         verify(siteRepository).saveAndFlush(site);
     }
 
@@ -385,6 +387,7 @@ class SiteServiceTest {
         assertEquals("Address", site.getAddressText());
         assertEquals(37.62, site.getLocation().getX());
         assertEquals(55.75, site.getLocation().getY());
+        assertNotNull(site.getUpdatedAt());
     }
 
     @Test
@@ -438,6 +441,7 @@ class SiteServiceTest {
         siteService.deleteSiteById(SITE_ID.toString(), null, KEYCLOAK_ID.toString());
 
         assertFalse(site.isActive());
+        assertNotNull(site.getUpdatedAt());
         verify(siteRepository).save(site);
         verify(siteRepository, never()).delete(site);
     }
@@ -500,8 +504,10 @@ class SiteServiceTest {
         return SiteRequestDto.builder()
                 .name("Site")
                 .addressText("Address")
-                .longitude(37.62)
-                .latitude(55.75)
+                .location(Location.builder()
+                        .lon(37.62)
+                        .lat(55.75)
+                        .build())
                 .build();
     }
 

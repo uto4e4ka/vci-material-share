@@ -30,23 +30,32 @@ class SiteRequestValidationTest {
     }
 
     @Test
-    void createRequestRequiresNonBlankTextAndCoordinatesWithinGeographicRanges() {
+    void createRequestRejectsBlankTextAndCoordinatesOutsideGeographicRanges() {
         SiteRequestDto request = validCreateRequest();
         request.setName(" ");
         request.setAddressText("");
-        request.setLongitude(180.1);
-        request.setLatitude(-90.1);
+        request.getLocation().setLon(180.1);
+        request.getLocation().setLat(-90.1);
 
         assertEquals(
-                Set.of("name", "addressText", "longitude", "latitude"),
+                Set.of("name", "addressText", "location.lat", "location.lon"),
+                violationFields(validator.validate(request)));
+    }
+
+    @Test
+    void createRequestRejectsMissingRequiredFields() {
+        SiteRequestDto request = new SiteRequestDto();
+
+        assertEquals(
+                Set.of("name", "addressText", "location"),
                 violationFields(validator.validate(request)));
     }
 
     @Test
     void createRequestAcceptsGeographicRangeBoundaries() {
         SiteRequestDto request = validCreateRequest();
-        request.setLongitude(-180.0);
-        request.setLatitude(90.0);
+        request.getLocation().setLon(-180.0);
+        request.getLocation().setLat(90.0);
 
         assertTrue(validator.validate(request).isEmpty());
     }
@@ -111,8 +120,10 @@ class SiteRequestValidationTest {
         return SiteRequestDto.builder()
                 .name("Warehouse")
                 .addressText("Example address")
-                .longitude(0.0)
-                .latitude(0.0)
+                .location(Location.builder()
+                        .lon(0.0)
+                        .lat(0.0)
+                        .build())
                 .build();
     }
 
