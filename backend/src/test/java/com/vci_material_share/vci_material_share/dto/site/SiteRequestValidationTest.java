@@ -52,11 +52,58 @@ class SiteRequestValidationTest {
     }
 
     @Test
-    void updateRequestRequiresEveryField() {
+    void updateRequestAllowsOmittedFields() {
         UpdateSiteRequestDto request = new UpdateSiteRequestDto();
 
+        assertTrue(validator.validate(request).isEmpty());
+    }
+
+    @Test
+    void updateRequestRejectsBlankFieldsWhenPresent() {
+        UpdateSiteRequestDto request = UpdateSiteRequestDto.builder()
+                .name(" ")
+                .addressText("")
+                .build();
+
         assertEquals(
-                Set.of("name", "addressText", "longitude", "latitude"),
+                Set.of("name", "addressText"),
+                violationFields(validator.validate(request)));
+    }
+
+    @Test
+    void updateRequestAllowsSpacesAndTabsInsideText() {
+        UpdateSiteRequestDto request = UpdateSiteRequestDto.builder()
+                .name("Склад  № 2")
+                .addressText("Москва,\tул.  Ленина, 1")
+                .build();
+
+        assertTrue(validator.validate(request).isEmpty());
+    }
+
+    @Test
+    void updateRequestValidatesLocationWhenPresent() {
+        UpdateSiteRequestDto request = UpdateSiteRequestDto.builder()
+                .location(Location.builder()
+                        .lat(90.1)
+                        .lon(180.1)
+                        .build())
+                .build();
+
+        assertEquals(
+                Set.of("location.lat", "location.lon"),
+                violationFields(validator.validate(request)));
+    }
+
+    @Test
+    void updateRequestRejectsIncompleteLocation() {
+        UpdateSiteRequestDto request = UpdateSiteRequestDto.builder()
+                .location(Location.builder()
+                        .lat(55.75)
+                        .build())
+                .build();
+
+        assertEquals(
+                Set.of("location.lon"),
                 violationFields(validator.validate(request)));
     }
 

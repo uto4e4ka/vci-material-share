@@ -7,12 +7,14 @@ import org.locationtech.jts.geom.GeometryFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.vci_material_share.vci_material_share.common.exception.BusinessException;
 import com.vci_material_share.vci_material_share.common.exception.ForbiddenException;
 import com.vci_material_share.vci_material_share.common.exception.NotFoundException;
 import com.vci_material_share.vci_material_share.common.util.UuidUtils;
 import com.vci_material_share.vci_material_share.domain.Organization;
 import com.vci_material_share.vci_material_share.domain.Site;
 import com.vci_material_share.vci_material_share.domain.User;
+import com.vci_material_share.vci_material_share.dto.site.Location;
 import com.vci_material_share.vci_material_share.dto.site.SiteContextDto;
 import com.vci_material_share.vci_material_share.dto.site.SiteRequestDto;
 import com.vci_material_share.vci_material_share.dto.site.SiteResponseDto;
@@ -68,9 +70,20 @@ public class SiteService {
             throw new NotFoundException(Site.class.getSimpleName(), siteId);
         }
 
-        site.setName(dto.getName());
-        site.setAddressText(dto.getAddressText());
-        site.setLocation(geometryFactory.createPoint(new Coordinate(dto.getLongitude(), dto.getLatitude())));
+        if (dto.getName() != null) {
+            site.setName(dto.getName());
+        }
+        if (dto.getAddressText() != null) {
+            site.setAddressText(dto.getAddressText());
+        }
+        if (dto.getLocation() != null) {
+            Location location = dto.getLocation();
+            if (location.getLon() == null || location.getLat() == null) {
+                throw new BusinessException("Укажите корректную точку на карте");
+            }
+            site.setLocation(geometryFactory.createPoint(
+                    new Coordinate(location.getLon(), location.getLat())));
+        }
         return siteMapper.mapToDto(siteRepository.saveAndFlush(site));
     }
 

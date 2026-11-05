@@ -16,17 +16,20 @@ import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.locationtech.jts.geom.Coordinate;
 import org.locationtech.jts.geom.GeometryFactory;
 import org.locationtech.jts.geom.PrecisionModel;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import com.vci_material_share.vci_material_share.common.exception.BusinessException;
 import com.vci_material_share.vci_material_share.common.exception.InvalidUuidException;
 import com.vci_material_share.vci_material_share.common.exception.ForbiddenException;
 import com.vci_material_share.vci_material_share.common.exception.NotFoundException;
 import com.vci_material_share.vci_material_share.domain.Organization;
 import com.vci_material_share.vci_material_share.domain.Site;
 import com.vci_material_share.vci_material_share.domain.User;
+import com.vci_material_share.vci_material_share.dto.site.Location;
 import com.vci_material_share.vci_material_share.dto.site.SiteRequestDto;
 import com.vci_material_share.vci_material_share.dto.site.SiteResponseDto;
 import com.vci_material_share.vci_material_share.dto.site.UpdateSiteRequestDto;
@@ -310,8 +313,10 @@ class SiteServiceTest {
         UpdateSiteRequestDto request = UpdateSiteRequestDto.builder()
                 .name("Updated site")
                 .addressText("New address")
-                .longitude(37.62)
-                .latitude(55.75)
+                .location(Location.builder()
+                        .lon(37.62)
+                        .lat(55.75)
+                        .build())
                 .build();
         SiteResponseDto expected = new SiteResponseDto();
         when(siteRepository.findById(SITE_ID)).thenReturn(Optional.of(site));
@@ -329,6 +334,98 @@ class SiteServiceTest {
         assertEquals(55.75, site.getLocation().getY());
         assertEquals(4326, site.getLocation().getSRID());
         verify(siteRepository).saveAndFlush(site);
+    }
+
+    @Test
+    void updateSiteChangesOnlyProvidedName() {
+        Site site = ownedSite();
+        site.setLocation(new GeometryFactory(new PrecisionModel(), 4326)
+                .createPoint(new Coordinate(10.0, 20.0)));
+        User user = User.builder().id(USER_ID).keycloakId(KEYCLOAK_ID).build();
+        UpdateSiteRequestDto request = UpdateSiteRequestDto.builder()
+                .name("Updated site")
+                .build();
+        SiteResponseDto expected = new SiteResponseDto();
+        when(siteRepository.findById(SITE_ID)).thenReturn(Optional.of(site));
+        when(userRepository.findByKeycloakId(KEYCLOAK_ID)).thenReturn(Optional.of(user));
+        when(siteRepository.saveAndFlush(site)).thenReturn(site);
+        when(siteMapper.mapToDto(site)).thenReturn(expected);
+
+        SiteResponseDto result = siteService.updateSiteById(
+                SITE_ID.toString(), request, null, KEYCLOAK_ID.toString());
+
+        assertSame(expected, result);
+        assertEquals("Updated site", site.getName());
+        assertEquals("Address", site.getAddressText());
+        assertEquals(10.0, site.getLocation().getX());
+        assertEquals(20.0, site.getLocation().getY());
+    }
+
+    @Test
+    void updateSiteChangesOnlyProvidedLocation() {
+        Site site = ownedSite();
+        User user = User.builder().id(USER_ID).keycloakId(KEYCLOAK_ID).build();
+        UpdateSiteRequestDto request = UpdateSiteRequestDto.builder()
+                .location(Location.builder()
+                        .lon(37.62)
+                        .lat(55.75)
+                        .build())
+                .build();
+        SiteResponseDto expected = new SiteResponseDto();
+        when(siteRepository.findById(SITE_ID)).thenReturn(Optional.of(site));
+        when(userRepository.findByKeycloakId(KEYCLOAK_ID)).thenReturn(Optional.of(user));
+        when(siteRepository.saveAndFlush(site)).thenReturn(site);
+        when(siteMapper.mapToDto(site)).thenReturn(expected);
+
+        SiteResponseDto result = siteService.updateSiteById(
+                SITE_ID.toString(), request, null, KEYCLOAK_ID.toString());
+
+        assertSame(expected, result);
+        assertEquals("Site", site.getName());
+        assertEquals("Address", site.getAddressText());
+        assertEquals(37.62, site.getLocation().getX());
+        assertEquals(55.75, site.getLocation().getY());
+    }
+
+    @Test
+    void updateSiteRejectsIncompleteLocationWithoutSaving() {
+        Site site = ownedSite();
+        User user = User.builder().id(USER_ID).keycloakId(KEYCLOAK_ID).build();
+        UpdateSiteRequestDto request = UpdateSiteRequestDto.builder()
+                .location(Location.builder()
+                        .lat(55.75)
+                        .build())
+                .build();
+        when(siteRepository.findById(SITE_ID)).thenReturn(Optional.of(site));
+        when(userRepository.findByKeycloakId(KEYCLOAK_ID)).thenReturn(Optional.of(user));
+
+        assertThrows(BusinessException.class,
+                () -> siteService.updateSiteById(
+                        SITE_ID.toString(), request, null, KEYCLOAK_ID.toString()));
+
+        verify(siteRepository, never()).saveAndFlush(site);
+    }
+
+    @Test
+    void updateSiteWithEmptyPatchKeepsExistingValues() {
+        Site site = ownedSite();
+        site.setLocation(new GeometryFactory(new PrecisionModel(), 4326)
+                .createPoint(new Coordinate(30.0, 40.0)));
+        User user = User.builder().id(USER_ID).keycloakId(KEYCLOAK_ID).build();
+        SiteResponseDto expected = new SiteResponseDto();
+        when(siteRepository.findById(SITE_ID)).thenReturn(Optional.of(site));
+        when(userRepository.findByKeycloakId(KEYCLOAK_ID)).thenReturn(Optional.of(user));
+        when(siteRepository.saveAndFlush(site)).thenReturn(site);
+        when(siteMapper.mapToDto(site)).thenReturn(expected);
+
+        SiteResponseDto result = siteService.updateSiteById(
+                SITE_ID.toString(), new UpdateSiteRequestDto(), null, KEYCLOAK_ID.toString());
+
+        assertSame(expected, result);
+        assertEquals("Site", site.getName());
+        assertEquals("Address", site.getAddressText());
+        assertEquals(30.0, site.getLocation().getX());
+        assertEquals(40.0, site.getLocation().getY());
     }
 
     @Test
