@@ -1,5 +1,6 @@
 package com.vci_material_share.vci_material_share.service;
 
+import java.time.OffsetDateTime;
 import java.util.UUID;
 
 import org.locationtech.jts.geom.Coordinate;
@@ -83,6 +84,8 @@ public class SiteService {
             }
             site.setLocation(geometryFactory.createPoint(
                     new Coordinate(location.getLon(), location.getLat())));
+
+            site.setUpdatedAt(OffsetDateTime.now());
         }
         return siteMapper.mapToDto(siteRepository.saveAndFlush(site));
     }
@@ -99,6 +102,7 @@ public class SiteService {
         }
 
         site.setActive(false);
+        site.setUpdatedAt(OffsetDateTime.now());
         siteRepository.save(site);
     }
 
