@@ -21,4 +21,13 @@ public class UpdateSiteRequestDto {
     private String addressText;
     @Valid
     private Location location;
+
+    // Поля ниже не изменяются этим запросом: они принимаются только для того,
+    // чтобы вернуть документированную ошибку 400 вместо generic-ошибки Jackson.
+    @JsonProperty("is_active")
+    private Boolean isActive;
+    @JsonProperty("owner_user_id")
+    private String ownerUserId;
+    @JsonProperty("owner_org_id")
+    private String ownerOrganizationId;
 }

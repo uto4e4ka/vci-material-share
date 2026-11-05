@@ -47,7 +47,7 @@ public class SiteMapper {
                         .lat(site.getLocation().getY())
                         .lon(site.getLocation().getX())
                         .build())
-                .isActive(site.isActive())
+                .active(site.isActive())
                 .createdAt(site.getCreatedAt().toString())
                 .updateAt(site.getUpdatedAt().toString())
                 .positionCount(warehouseItemCount)

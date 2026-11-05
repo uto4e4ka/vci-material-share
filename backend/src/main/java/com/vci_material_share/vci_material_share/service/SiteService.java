@@ -6,10 +6,12 @@ import java.util.UUID;
 
 import org.locationtech.jts.geom.Coordinate;
 import org.locationtech.jts.geom.GeometryFactory;
+import org.locationtech.jts.geom.Point;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.vci_material_share.vci_material_share.common.exception.BusinessException;
+import com.vci_material_share.vci_material_share.common.exception.ConflictException;
 import com.vci_material_share.vci_material_share.common.exception.ForbiddenException;
 import com.vci_material_share.vci_material_share.common.exception.NotFoundException;
 import com.vci_material_share.vci_material_share.common.util.UuidUtils;
@@ -38,6 +40,16 @@ public class SiteService {
     private static final List<DealStatus> ACTIVE_DEAL_STATUSES =
             List.of(DealStatus.PROPOSED, DealStatus.REQUESTED, DealStatus.CONFIRMED);
 
+    private static final String NO_ACCESS_MESSAGE = "Нет доступа";
+    private static final String SITE_NOT_FOUND_MESSAGE = "Площадка не найдена";
+    private static final String INVALID_POINT_MESSAGE = "Укажите корректную точку на карте";
+    private static final String INACTIVE_STATUS_MESSAGE = "Статус меняется отдельным действием";
+    private static final String OWNER_IMMUTABLE_MESSAGE = "Владельца площадки изменить нельзя";
+    private static final String LOCATION_LOCKED_MESSAGE =
+            "Точку нельзя изменить: по позициям площадки есть активные сделки";
+    private static final String DEACTIVATION_FORBIDDEN_MESSAGE =
+            "Нельзя деактивировать: по позициям площадки есть активные сделки";
+
     private final SiteRepository siteRepository;
     private final UserRepository userRepository;
     private final OrganizationRepository organizationRepositery;
@@ -49,20 +61,21 @@ public class SiteService {
     @Transactional
     public SiteResponseDto createSite(SiteRequestDto dto, String organizationId, String keycloakId) {
         SiteContextDto context = resolveContext(organizationId, keycloakId);
+        requireNotAdmin(context.getUser());
+
         Site site = siteMapper.toEntity(dto, context.getOrganization(), context.getUser());
+        site.setUpdatedAt(OffsetDateTime.now());
         Site saved = siteRepository.saveAndFlush(site);
         return siteMapper.mapToDto(saved, 0L, false);
     }
 
     @Transactional(readOnly = true)
     public SiteResponseDto getSiteById(String siteId, String organizationId, String keycloakId) {
-        UUID parsedSiteId = UuidUtils.parseUuid(siteId, "siteId");
-        Site site = siteRepository.findById(parsedSiteId).orElseThrow(
-                () -> new NotFoundException(Site.class.getSimpleName(), siteId));
-
         SiteContextDto context = resolveContext(organizationId, keycloakId);
-        if (!isSiteInContext(site, context)) {
-            throw new NotFoundException(Site.class.getSimpleName(), siteId);
+        Site site = findSite(siteId);
+
+        if (!context.getUser().isAdmin() && !isSiteInContext(site, context)) {
+            throw siteNotFound();
         }
 
         return mapWithStats(site);
@@ -71,14 +84,11 @@ public class SiteService {
     @Transactional
     public SiteResponseDto updateSiteById(String siteId, UpdateSiteRequestDto dto, String organizationId,
             String keycloakId) {
-        UUID parsedSiteId = UuidUtils.parseUuid(siteId, "siteId");
-        Site site = siteRepository.findById(parsedSiteId).orElseThrow(
-                () -> new NotFoundException(Site.class.getSimpleName(), siteId));
-
         SiteContextDto context = resolveContext(organizationId, keycloakId);
-        if (!isSiteInContext(site, context)) {
-            throw new NotFoundException(Site.class.getSimpleName(), siteId);
-        }
+        requireNotAdmin(context.getUser());
+        rejectImmutableFields(dto);
+
+        Site site = findSiteInContext(siteId, context);
 
         if (dto.getName() != null) {
             site.setName(dto.getName());
@@ -87,12 +97,7 @@ public class SiteService {
             site.setAddressText(dto.getAddressText());
         }
         if (dto.getLocation() != null) {
-            Location location = dto.getLocation();
-            if (location.getLon() == null || location.getLat() == null) {
-                throw new BusinessException("Укажите корректную точку на карте");
-            }
-            site.setLocation(geometryFactory.createPoint(
-                    new Coordinate(location.getLon(), location.getLat())));
+            applyLocation(site, dto.getLocation());
         }
 
         site.setUpdatedAt(OffsetDateTime.now());
@@ -101,54 +106,124 @@ public class SiteService {
     }
 
     @Transactional
-    public void deleteSiteById(String siteId, String organizationId, String keycloakId) {
-        UUID parsedSiteId = UuidUtils.parseUuid(siteId, "siteId");
-        Site site = siteRepository.findById(parsedSiteId).orElseThrow(
-                () -> new NotFoundException(Site.class.getSimpleName(), siteId));
-
+    public SiteResponseDto deleteSiteById(String siteId, String organizationId, String keycloakId) {
         SiteContextDto context = resolveContext(organizationId, keycloakId);
-        if (!isSiteInContext(site, context)) {
-            throw new NotFoundException(Site.class.getSimpleName(), siteId);
+        requireNotAdmin(context.getUser());
+
+        Site site = findSiteInContext(siteId, context);
+        if (hasActiveDeals(site.getId())) {
+            throw new ConflictException(DEACTIVATION_FORBIDDEN_MESSAGE);
         }
 
         site.setActive(false);
         site.setUpdatedAt(OffsetDateTime.now());
-        siteRepository.save(site);
+        Site saved = siteRepository.saveAndFlush(site);
+        return mapWithStats(saved);
+    }
+
+    @Transactional
+    public SiteResponseDto activateSiteById(String siteId, String organizationId, String keycloakId) {
+        SiteContextDto context = resolveContext(organizationId, keycloakId);
+        requireNotAdmin(context.getUser());
+
+        Site site = findSiteInContext(siteId, context);
+
+        site.setActive(true);
+        site.setUpdatedAt(OffsetDateTime.now());
+        Site saved = siteRepository.saveAndFlush(site);
+        return mapWithStats(saved);
+    }
+
+    private void applyLocation(Site site, Location location) {
+        if (location.getLat() == null || location.getLon() == null) {
+            throw new BusinessException(INVALID_POINT_MESSAGE);
+        }
+
+        boolean locationChanged = isLocationChanged(site, location);
+        if (locationChanged && hasActiveDeals(site.getId())) {
+            throw new ConflictException(LOCATION_LOCKED_MESSAGE);
+        }
+
+        site.setLocation(geometryFactory.createPoint(
+                new Coordinate(location.getLon(), location.getLat())));
+    }
+
+    private boolean isLocationChanged(Site site, Location location) {
+        Point current = site.getLocation();
+        return current == null
+                || Double.compare(current.getY(), location.getLat()) != 0
+                || Double.compare(current.getX(), location.getLon()) != 0;
+    }
+
+    private void rejectImmutableFields(UpdateSiteRequestDto dto) {
+        if (dto.getIsActive() != null) {
+            throw new BusinessException(INACTIVE_STATUS_MESSAGE);
+        }
+        if (dto.getOwnerUserId() != null || dto.getOwnerOrganizationId() != null) {
+            throw new BusinessException(OWNER_IMMUTABLE_MESSAGE);
+        }
     }
 
     private SiteResponseDto mapWithStats(Site site) {
-        UUID ownerUserId = site.getOwnerUser() != null ? site.getOwnerUser().getId() : null;
-        UUID ownerOrgId  = site.getOwnerOrganization() != null ? site.getOwnerOrganization().getId() : null;
+        long positionsCount = warehousItemRepository
+                .countBySiteIdAndDeletedAtIsNull(site.getId());
 
-        long positionCount = warehousItemRepository
-                .countActiveByOwnerUserOrOwnerOrganization(ownerUserId, ownerOrgId);
+        return siteMapper.mapToDto(site, positionsCount, hasActiveDeals(site.getId()));
+    }
 
-        boolean hasActiveDeals = siteRepository
-                .existsActiveDealsBySiteId(site.getId(), ACTIVE_DEAL_STATUSES);
+    private boolean hasActiveDeals(UUID siteId) {
+        return siteRepository.existsActiveDealsBySiteId(siteId, ACTIVE_DEAL_STATUSES);
+    }
 
-        return siteMapper.mapToDto(site, positionCount, hasActiveDeals);
+    private Site findSiteInContext(String siteId, SiteContextDto context) {
+        Site site = findSite(siteId);
+        if (!isSiteInContext(site, context)) {
+            throw siteNotFound();
+        }
+        return site;
+    }
+
+    private Site findSite(String siteId) {
+        UUID parsedSiteId = UuidUtils.parseUuid(siteId, "siteId");
+        return siteRepository.findById(parsedSiteId)
+                .orElseThrow(this::siteNotFound);
     }
 
     private SiteContextDto resolveContext(String organizationId, String keycloakId) {
         if (organizationId == null || organizationId.isBlank()) {
-            return new SiteContextDto(null, loadUser(keycloakId));
+            return new SiteContextDto(null, loadActiveUser(keycloakId));
         }
 
         UUID parsedOrganizationId = UuidUtils.parseUuid(organizationId, "organizationId");
+        User user = loadActiveUser(keycloakId);
+
         Organization organization = organizationRepositery.findById(parsedOrganizationId)
-                .orElseThrow(() -> new NotFoundException(Organization.class.getSimpleName(), organizationId));
-        User user = loadUser(keycloakId);
+                .orElseThrow(() -> new ForbiddenException(NO_ACCESS_MESSAGE));
+        if (organization.getBlockedAt() != null) {
+            throw new ForbiddenException(NO_ACCESS_MESSAGE);
+        }
         if (!organizationMemberRepository
                 .existsByIdOrganizationIdAndIdUserId(parsedOrganizationId, user.getId())) {
-            throw new ForbiddenException("Пользователь не является участником организации");
+            throw new ForbiddenException(NO_ACCESS_MESSAGE);
         }
+
         return new SiteContextDto(organization, user);
     }
 
-    private User loadUser(String keycloakId) {
+    private User loadActiveUser(String keycloakId) {
         UUID parsedKeycloakId = UuidUtils.parseUuid(keycloakId, "keycloakId");
-        return userRepository.findByKeycloakId(parsedKeycloakId)
+        User user = userRepository.findByKeycloakId(parsedKeycloakId)
                 .orElseThrow(() -> new NotFoundException(User.class.getSimpleName(), keycloakId));
+        if (user.getBlockedAt() != null) {
+            throw new ForbiddenException(NO_ACCESS_MESSAGE);
+        }
+        return user;
+    }
+
+    private void requireNotAdmin(User user) {
+        if (user.isAdmin()) {
+            throw new ForbiddenException(NO_ACCESS_MESSAGE);
+        }
     }
 
     private boolean isSiteInContext(Site site, SiteContextDto context) {
@@ -158,5 +233,9 @@ public class SiteService {
         }
         return site.getOwnerUser() != null
                 && context.getUser().getId().equals(site.getOwnerUser().getId());
+    }
+
+    private NotFoundException siteNotFound() {
+        return new NotFoundException(SITE_NOT_FOUND_MESSAGE);
     }
 }

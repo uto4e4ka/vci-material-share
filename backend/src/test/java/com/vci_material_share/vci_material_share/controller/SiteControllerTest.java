@@ -17,9 +17,11 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.server.ResponseStatusException;
@@ -94,16 +96,18 @@ class SiteControllerTest {
     }
 
     @Test
-    void updateSiteIsMappedAsPatch() throws NoSuchMethodException {
-        PatchMapping mapping = SiteController.class
-                .getMethod("updateSiteById", String.class, UpdateSiteRequestDto.class, String.class, Jwt.class)
-                .getAnnotation(PatchMapping.class);
+    void updateSiteIsMappedAsPatchWithIdPathVariable() throws NoSuchMethodException {
+        Method method = SiteController.class
+                .getMethod("updateSiteById", String.class, UpdateSiteRequestDto.class, String.class, Jwt.class);
+        PatchMapping mapping = method.getAnnotation(PatchMapping.class);
 
         assertNotNull(mapping);
+        assertArrayEquals(new String[] { "/{id}" }, mapping.value());
+        assertNotNull(method.getParameters()[0].getAnnotation(PathVariable.class));
     }
 
     @Test
-    void updateSitePassesContextToService() {
+    void updateSitePassesPathIdAndContextToService() {
         String siteId = UUID.randomUUID().toString();
         UpdateSiteRequestDto request = new UpdateSiteRequestDto();
         Jwt jwt = jwtWithSubject("keycloak-user-id");
@@ -118,12 +122,56 @@ class SiteControllerTest {
     }
 
     @Test
+    void deleteSiteIsMappedWithIdPathVariableAndReturnsUpdatedSite() throws NoSuchMethodException {
+        Method method = SiteController.class
+                .getMethod("deleteSiteById", String.class, String.class, Jwt.class);
+        DeleteMapping mapping = method.getAnnotation(DeleteMapping.class);
+
+        assertNotNull(mapping);
+        assertArrayEquals(new String[] { "/{id}" }, mapping.value());
+        assertNotNull(method.getParameters()[0].getAnnotation(PathVariable.class));
+        assertEquals(SiteResponseDto.class, method.getReturnType());
+
+        String siteId = UUID.randomUUID().toString();
+        Jwt jwt = jwtWithSubject("keycloak-user-id");
+        SiteResponseDto expected = new SiteResponseDto();
+        when(siteService.deleteSiteById(siteId, null, "keycloak-user-id")).thenReturn(expected);
+
+        SiteResponseDto result = siteController.deleteSiteById(siteId, null, jwt);
+
+        assertEquals(expected, result);
+        verify(siteService).deleteSiteById(siteId, null, "keycloak-user-id");
+    }
+
+    @Test
+    void activateSiteIsMappedAsPostWithIdPathVariable() throws NoSuchMethodException {
+        Method method = SiteController.class
+                .getMethod("activateSiteById", String.class, String.class, Jwt.class);
+        PostMapping mapping = method.getAnnotation(PostMapping.class);
+
+        assertNotNull(mapping);
+        assertArrayEquals(new String[] { "/{id}/activate" }, mapping.value());
+        assertNotNull(method.getParameters()[0].getAnnotation(PathVariable.class));
+
+        String siteId = UUID.randomUUID().toString();
+        Jwt jwt = jwtWithSubject("keycloak-user-id");
+        SiteResponseDto expected = new SiteResponseDto();
+        when(siteService.activateSiteById(siteId, null, "keycloak-user-id")).thenReturn(expected);
+
+        SiteResponseDto result = siteController.activateSiteById(siteId, null, jwt);
+
+        assertEquals(expected, result);
+        verify(siteService).activateSiteById(siteId, null, "keycloak-user-id");
+    }
+
+    @Test
     void allEndpointsReturnUnauthorizedWhenJwtIsMissing() {
         assertUnauthorized(() -> siteController.createSite(new SiteRequestDto(), null, null));
         assertUnauthorized(() -> siteController.getSiteById(UUID.randomUUID().toString(), null, null));
         assertUnauthorized(() -> siteController.updateSiteById(
                 UUID.randomUUID().toString(), new UpdateSiteRequestDto(), null, null));
         assertUnauthorized(() -> siteController.deleteSiteById(UUID.randomUUID().toString(), null, null));
+        assertUnauthorized(() -> siteController.activateSiteById(UUID.randomUUID().toString(), null, null));
 
         verifyNoInteractions(siteService);
     }
@@ -137,6 +185,7 @@ class SiteControllerTest {
         assertUnauthorized(() -> siteController.updateSiteById(
                 UUID.randomUUID().toString(), new UpdateSiteRequestDto(), null, jwt));
         assertUnauthorized(() -> siteController.deleteSiteById(UUID.randomUUID().toString(), null, jwt));
+        assertUnauthorized(() -> siteController.activateSiteById(UUID.randomUUID().toString(), null, jwt));
 
         verifyNoInteractions(siteService);
     }
