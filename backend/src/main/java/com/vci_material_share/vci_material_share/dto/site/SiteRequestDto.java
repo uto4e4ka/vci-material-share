@@ -16,8 +16,6 @@ import lombok.NoArgsConstructor;
 @AllArgsConstructor 
 @NoArgsConstructor 
 public class SiteRequestDto {
-    @JsonProperty("owner_org_id")
-    private String ownerOrganizationId;
     @NotBlank
     private String name;
     @JsonProperty("address_text")

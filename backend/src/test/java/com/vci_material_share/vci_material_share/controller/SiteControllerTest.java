@@ -35,7 +35,7 @@ class SiteControllerTest {
     @Test
     void createSiteReturnsResponseMarkedCreated() throws NoSuchMethodException {
         ResponseStatus responseStatus = SiteController.class
-                .getMethod("createSite", SiteRequestDto.class, Jwt.class)
+                .getMethod("createSite", SiteRequestDto.class, String.class, Jwt.class)
                 .getAnnotation(ResponseStatus.class);
 
         assertEquals(HttpStatus.CREATED, responseStatus.value());
@@ -46,21 +46,34 @@ class SiteControllerTest {
         SiteRequestDto request = new SiteRequestDto();
         Jwt jwt = jwtWithSubject("keycloak-user-id");
         SiteResponseDto expected = new SiteResponseDto();
-        when(siteService.createSite(request, "keycloak-user-id")).thenReturn(expected);
+        when(siteService.createSite(request, null, "keycloak-user-id")).thenReturn(expected);
 
-        SiteResponseDto result = siteController.createSite(request, jwt);
+        SiteResponseDto result = siteController.createSite(request, null, jwt);
 
         assertEquals(expected, result);
-        verify(siteService).createSite(request, "keycloak-user-id");
+        verify(siteService).createSite(request, null, "keycloak-user-id");
+    }
+
+    @Test
+    void createSitePassesOrganizationContextToService() {
+        SiteRequestDto request = new SiteRequestDto();
+        Jwt jwt = jwtWithSubject("keycloak-user-id");
+        SiteResponseDto expected = new SiteResponseDto();
+        when(siteService.createSite(request, "organization-id", "keycloak-user-id")).thenReturn(expected);
+
+        SiteResponseDto result = siteController.createSite(request, "organization-id", jwt);
+
+        assertEquals(expected, result);
+        verify(siteService).createSite(request, "organization-id", "keycloak-user-id");
     }
 
     @Test
     void allEndpointsReturnUnauthorizedWhenJwtIsMissing() {
-        assertUnauthorized(() -> siteController.createSite(new SiteRequestDto(), null));
-        assertUnauthorized(() -> siteController.getSiteById(UUID.randomUUID().toString(), null));
+        assertUnauthorized(() -> siteController.createSite(new SiteRequestDto(), null, null));
+        assertUnauthorized(() -> siteController.getSiteById(UUID.randomUUID().toString(), null, null));
         assertUnauthorized(() -> siteController.updateSiteById(
-                UUID.randomUUID().toString(), new UpdateSiteRequestDto(), null));
-        assertUnauthorized(() -> siteController.deleteSiteById(UUID.randomUUID().toString(), null));
+                UUID.randomUUID().toString(), new UpdateSiteRequestDto(), null, null));
+        assertUnauthorized(() -> siteController.deleteSiteById(UUID.randomUUID().toString(), null, null));
 
         verifyNoInteractions(siteService);
     }
@@ -69,11 +82,11 @@ class SiteControllerTest {
     void allEndpointsReturnUnauthorizedWhenJwtHasNoSubject() {
         Jwt jwt = jwtWithSubject(" ");
 
-        assertUnauthorized(() -> siteController.createSite(new SiteRequestDto(), jwt));
-        assertUnauthorized(() -> siteController.getSiteById(UUID.randomUUID().toString(), jwt));
+        assertUnauthorized(() -> siteController.createSite(new SiteRequestDto(), null, jwt));
+        assertUnauthorized(() -> siteController.getSiteById(UUID.randomUUID().toString(), null, jwt));
         assertUnauthorized(() -> siteController.updateSiteById(
-                UUID.randomUUID().toString(), new UpdateSiteRequestDto(), jwt));
-        assertUnauthorized(() -> siteController.deleteSiteById(UUID.randomUUID().toString(), jwt));
+                UUID.randomUUID().toString(), new UpdateSiteRequestDto(), null, jwt));
+        assertUnauthorized(() -> siteController.deleteSiteById(UUID.randomUUID().toString(), null, jwt));
 
         verifyNoInteractions(siteService);
     }

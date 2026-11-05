@@ -69,7 +69,7 @@ class SiteServiceTest {
 
     @Test
     void createSiteWithOrganizationLoadsOwnerAndSavesMappedSite() {
-        SiteRequestDto request = siteRequest(ORGANIZATION_ID.toString());
+        SiteRequestDto request = siteRequest();
         Organization organization = Organization.builder().id(ORGANIZATION_ID).build();
         User user = User.builder().id(USER_ID).keycloakId(KEYCLOAK_ID).build();
         Site site = new Site();
@@ -83,7 +83,7 @@ class SiteServiceTest {
         when(siteRepository.saveAndFlush(site)).thenReturn(savedSite);
         when(siteMapper.mapToDto(savedSite)).thenReturn(expected);
 
-        SiteResponseDto result = siteService.createSite(request, KEYCLOAK_ID.toString());
+        SiteResponseDto result = siteService.createSite(request, ORGANIZATION_ID.toString(), KEYCLOAK_ID.toString());
 
         assertSame(expected, result);
         verify(siteMapper).toEntity(request, organization, user);
@@ -93,7 +93,7 @@ class SiteServiceTest {
 
     @Test
     void createSiteWithoutOrganizationUsesAuthenticatedUser() {
-        SiteRequestDto request = siteRequest(null);
+        SiteRequestDto request = siteRequest();
         User user = User.builder().id(USER_ID).keycloakId(KEYCLOAK_ID).build();
         Site site = new Site();
         Site savedSite = new Site();
@@ -103,7 +103,7 @@ class SiteServiceTest {
         when(siteRepository.saveAndFlush(site)).thenReturn(savedSite);
         when(siteMapper.mapToDto(savedSite)).thenReturn(expected);
 
-        SiteResponseDto result = siteService.createSite(request, KEYCLOAK_ID.toString());
+        SiteResponseDto result = siteService.createSite(request, null, KEYCLOAK_ID.toString());
 
         assertSame(expected, result);
         verify(siteMapper).toEntity(request, null, user);
@@ -112,28 +112,28 @@ class SiteServiceTest {
 
     @Test
     void createSiteWithInvalidOrganizationIdFailsBeforeRepositoryAccess() {
-        SiteRequestDto request = siteRequest("not-a-uuid");
+        SiteRequestDto request = siteRequest();
 
         assertThrows(InvalidUuidException.class,
-                () -> siteService.createSite(request, KEYCLOAK_ID.toString()));
+                () -> siteService.createSite(request, "not-a-uuid", KEYCLOAK_ID.toString()));
 
         verifyNoInteractions(organizationRepositery, userRepository, siteRepository, siteMapper);
     }
 
     @Test
     void createSiteWithUnknownOrganizationFailsBeforeMapping() {
-        SiteRequestDto request = siteRequest(ORGANIZATION_ID.toString());
+        SiteRequestDto request = siteRequest();
         when(organizationRepositery.findById(ORGANIZATION_ID)).thenReturn(Optional.empty());
 
         assertThrows(NotFoundException.class,
-                () -> siteService.createSite(request, KEYCLOAK_ID.toString()));
+                () -> siteService.createSite(request, ORGANIZATION_ID.toString(), KEYCLOAK_ID.toString()));
 
         verifyNoInteractions(userRepository, siteRepository, siteMapper);
     }
 
     @Test
     void createSiteForOrganizationRejectsNonMemberBeforeMappingOrSaving() {
-        SiteRequestDto request = siteRequest(ORGANIZATION_ID.toString());
+        SiteRequestDto request = siteRequest();
         Organization organization = Organization.builder().id(ORGANIZATION_ID).build();
         User user = User.builder().id(USER_ID).keycloakId(KEYCLOAK_ID).build();
         when(organizationRepositery.findById(ORGANIZATION_ID)).thenReturn(Optional.of(organization));
@@ -142,7 +142,7 @@ class SiteServiceTest {
                 .thenReturn(false);
 
         assertThrows(ForbiddenException.class,
-                () -> siteService.createSite(request, KEYCLOAK_ID.toString()));
+                () -> siteService.createSite(request, ORGANIZATION_ID.toString(), KEYCLOAK_ID.toString()));
 
         verify(organizationMemberRepository).existsByIdOrganizationIdAndIdUserId(ORGANIZATION_ID, USER_ID);
         verifyNoInteractions(siteRepository, siteMapper);
@@ -150,11 +150,11 @@ class SiteServiceTest {
 
     @Test
     void createSiteWithoutOrganizationAndUnknownUserFailsBeforeMapping() {
-        SiteRequestDto request = siteRequest(null);
+        SiteRequestDto request = siteRequest();
         when(userRepository.findByKeycloakId(KEYCLOAK_ID)).thenReturn(Optional.empty());
 
         assertThrows(NotFoundException.class,
-                () -> siteService.createSite(request, KEYCLOAK_ID.toString()));
+                () -> siteService.createSite(request, null, KEYCLOAK_ID.toString()));
 
         verifyNoInteractions(organizationRepositery, siteRepository, siteMapper);
     }
@@ -168,11 +168,26 @@ class SiteServiceTest {
         when(userRepository.findByKeycloakId(KEYCLOAK_ID)).thenReturn(Optional.of(user));
         when(siteMapper.mapToDto(site)).thenReturn(expected);
 
-        SiteResponseDto result = siteService.getSiteById(SITE_ID.toString(), KEYCLOAK_ID.toString());
+        SiteResponseDto result = siteService.getSiteById(SITE_ID.toString(), null, KEYCLOAK_ID.toString());
 
         assertSame(expected, result);
         verify(organizationMemberRepository, never())
                 .existsByIdOrganizationIdAndIdUserId(ORGANIZATION_ID, USER_ID);
+    }
+
+    @Test
+    void getSiteByIdTreatsBlankOrganizationHeaderAsPersonalContext() {
+        Site site = ownedSite();
+        User user = User.builder().id(USER_ID).keycloakId(KEYCLOAK_ID).build();
+        SiteResponseDto expected = new SiteResponseDto();
+        when(siteRepository.findById(SITE_ID)).thenReturn(Optional.of(site));
+        when(userRepository.findByKeycloakId(KEYCLOAK_ID)).thenReturn(Optional.of(user));
+        when(siteMapper.mapToDto(site)).thenReturn(expected);
+
+        SiteResponseDto result = siteService.getSiteById(SITE_ID.toString(), " ", KEYCLOAK_ID.toString());
+
+        assertSame(expected, result);
+        verifyNoInteractions(organizationRepositery, organizationMemberRepository);
     }
 
     @Test
@@ -183,20 +198,23 @@ class SiteServiceTest {
                 .build();
         User user = User.builder().id(USER_ID).keycloakId(KEYCLOAK_ID).build();
         SiteResponseDto expected = new SiteResponseDto();
+        when(organizationRepositery.findById(ORGANIZATION_ID))
+                .thenReturn(Optional.of(Organization.builder().id(ORGANIZATION_ID).build()));
         when(siteRepository.findById(SITE_ID)).thenReturn(Optional.of(site));
         when(userRepository.findByKeycloakId(KEYCLOAK_ID)).thenReturn(Optional.of(user));
         when(organizationMemberRepository.existsByIdOrganizationIdAndIdUserId(ORGANIZATION_ID, USER_ID))
                 .thenReturn(true);
         when(siteMapper.mapToDto(site)).thenReturn(expected);
 
-        SiteResponseDto result = siteService.getSiteById(SITE_ID.toString(), KEYCLOAK_ID.toString());
+        SiteResponseDto result = siteService.getSiteById(
+                SITE_ID.toString(), ORGANIZATION_ID.toString(), KEYCLOAK_ID.toString());
 
         assertSame(expected, result);
         verify(organizationMemberRepository).existsByIdOrganizationIdAndIdUserId(ORGANIZATION_ID, USER_ID);
     }
 
     @Test
-    void getSiteByIdHidesSiteFromNonOwnerAndNonMember() {
+    void getSiteByIdHidesOrganizationSiteInPersonalContext() {
         Site site = Site.builder()
                 .id(SITE_ID)
                 .ownerOrganization(Organization.builder().id(ORGANIZATION_ID).build())
@@ -204,11 +222,70 @@ class SiteServiceTest {
         User user = User.builder().id(USER_ID).keycloakId(KEYCLOAK_ID).build();
         when(siteRepository.findById(SITE_ID)).thenReturn(Optional.of(site));
         when(userRepository.findByKeycloakId(KEYCLOAK_ID)).thenReturn(Optional.of(user));
+
+        assertThrows(NotFoundException.class,
+                () -> siteService.getSiteById(SITE_ID.toString(), null, KEYCLOAK_ID.toString()));
+
+        verifyNoInteractions(organizationMemberRepository, siteMapper);
+    }
+
+    @Test
+    void getSiteByIdHidesPersonalSiteInOrganizationContext() {
+        Site site = ownedSite();
+        User user = User.builder().id(USER_ID).keycloakId(KEYCLOAK_ID).build();
+        when(organizationRepositery.findById(ORGANIZATION_ID))
+                .thenReturn(Optional.of(Organization.builder().id(ORGANIZATION_ID).build()));
+        when(siteRepository.findById(SITE_ID)).thenReturn(Optional.of(site));
+        when(userRepository.findByKeycloakId(KEYCLOAK_ID)).thenReturn(Optional.of(user));
+        when(organizationMemberRepository.existsByIdOrganizationIdAndIdUserId(ORGANIZATION_ID, USER_ID))
+                .thenReturn(true);
+
+        assertThrows(NotFoundException.class,
+                () -> siteService.getSiteById(
+                        SITE_ID.toString(), ORGANIZATION_ID.toString(), KEYCLOAK_ID.toString()));
+
+        verify(siteMapper, never()).mapToDto(site);
+    }
+
+    @Test
+    void getSiteByIdHidesSiteOfAnotherOrganizationInContext() {
+        UUID anotherOrganizationId = UUID.randomUUID();
+        Site site = Site.builder()
+                .id(SITE_ID)
+                .ownerOrganization(Organization.builder().id(anotherOrganizationId).build())
+                .build();
+        User user = User.builder().id(USER_ID).keycloakId(KEYCLOAK_ID).build();
+        when(organizationRepositery.findById(ORGANIZATION_ID))
+                .thenReturn(Optional.of(Organization.builder().id(ORGANIZATION_ID).build()));
+        when(siteRepository.findById(SITE_ID)).thenReturn(Optional.of(site));
+        when(userRepository.findByKeycloakId(KEYCLOAK_ID)).thenReturn(Optional.of(user));
+        when(organizationMemberRepository.existsByIdOrganizationIdAndIdUserId(ORGANIZATION_ID, USER_ID))
+                .thenReturn(true);
+
+        assertThrows(NotFoundException.class,
+                () -> siteService.getSiteById(
+                        SITE_ID.toString(), ORGANIZATION_ID.toString(), KEYCLOAK_ID.toString()));
+
+        verify(siteMapper, never()).mapToDto(site);
+    }
+
+    @Test
+    void getSiteByIdRejectsNonMemberOfContextOrganization() {
+        Site site = Site.builder()
+                .id(SITE_ID)
+                .ownerOrganization(Organization.builder().id(ORGANIZATION_ID).build())
+                .build();
+        User user = User.builder().id(USER_ID).keycloakId(KEYCLOAK_ID).build();
+        when(organizationRepositery.findById(ORGANIZATION_ID))
+                .thenReturn(Optional.of(Organization.builder().id(ORGANIZATION_ID).build()));
+        when(siteRepository.findById(SITE_ID)).thenReturn(Optional.of(site));
+        when(userRepository.findByKeycloakId(KEYCLOAK_ID)).thenReturn(Optional.of(user));
         when(organizationMemberRepository.existsByIdOrganizationIdAndIdUserId(ORGANIZATION_ID, USER_ID))
                 .thenReturn(false);
 
-        assertThrows(NotFoundException.class,
-                () -> siteService.getSiteById(SITE_ID.toString(), KEYCLOAK_ID.toString()));
+        assertThrows(ForbiddenException.class,
+                () -> siteService.getSiteById(
+                        SITE_ID.toString(), ORGANIZATION_ID.toString(), KEYCLOAK_ID.toString()));
 
         verify(siteMapper, never()).mapToDto(site);
     }
@@ -221,7 +298,7 @@ class SiteServiceTest {
         when(userRepository.findByKeycloakId(KEYCLOAK_ID)).thenReturn(Optional.of(user));
 
         assertThrows(NotFoundException.class,
-                () -> siteService.getSiteById(SITE_ID.toString(), KEYCLOAK_ID.toString()));
+                () -> siteService.getSiteById(SITE_ID.toString(), null, KEYCLOAK_ID.toString()));
 
         verifyNoInteractions(organizationMemberRepository, siteMapper);
     }
@@ -243,7 +320,7 @@ class SiteServiceTest {
         when(siteMapper.mapToDto(site)).thenReturn(expected);
 
         SiteResponseDto result = siteService.updateSiteById(
-                SITE_ID.toString(), request, KEYCLOAK_ID.toString());
+                SITE_ID.toString(), request, null, KEYCLOAK_ID.toString());
 
         assertSame(expected, result);
         assertEquals("Updated site", site.getName());
@@ -261,7 +338,7 @@ class SiteServiceTest {
         when(siteRepository.findById(SITE_ID)).thenReturn(Optional.of(site));
         when(userRepository.findByKeycloakId(KEYCLOAK_ID)).thenReturn(Optional.of(user));
 
-        siteService.deleteSiteById(SITE_ID.toString(), KEYCLOAK_ID.toString());
+        siteService.deleteSiteById(SITE_ID.toString(), null, KEYCLOAK_ID.toString());
 
         assertFalse(site.isActive());
         verify(siteRepository).save(site);
@@ -275,14 +352,16 @@ class SiteServiceTest {
                 .ownerOrganization(Organization.builder().id(ORGANIZATION_ID).build())
                 .build();
         User user = User.builder().id(USER_ID).keycloakId(KEYCLOAK_ID).build();
+        when(organizationRepositery.findById(ORGANIZATION_ID))
+                .thenReturn(Optional.of(Organization.builder().id(ORGANIZATION_ID).build()));
         when(siteRepository.findById(SITE_ID)).thenReturn(Optional.of(site));
         when(userRepository.findByKeycloakId(KEYCLOAK_ID)).thenReturn(Optional.of(user));
         when(organizationMemberRepository.existsByIdOrganizationIdAndIdUserId(ORGANIZATION_ID, USER_ID))
                 .thenReturn(false);
 
-        assertThrows(NotFoundException.class,
+        assertThrows(ForbiddenException.class,
                 () -> siteService.updateSiteById(SITE_ID.toString(), new UpdateSiteRequestDto(),
-                        KEYCLOAK_ID.toString()));
+                        ORGANIZATION_ID.toString(), KEYCLOAK_ID.toString()));
 
         verify(siteRepository, never()).saveAndFlush(site);
     }
@@ -295,13 +374,16 @@ class SiteServiceTest {
                 .isActive(true)
                 .build();
         User user = User.builder().id(USER_ID).keycloakId(KEYCLOAK_ID).build();
+        when(organizationRepositery.findById(ORGANIZATION_ID))
+                .thenReturn(Optional.of(Organization.builder().id(ORGANIZATION_ID).build()));
         when(siteRepository.findById(SITE_ID)).thenReturn(Optional.of(site));
         when(userRepository.findByKeycloakId(KEYCLOAK_ID)).thenReturn(Optional.of(user));
         when(organizationMemberRepository.existsByIdOrganizationIdAndIdUserId(ORGANIZATION_ID, USER_ID))
                 .thenReturn(false);
 
-        assertThrows(NotFoundException.class,
-                () -> siteService.deleteSiteById(SITE_ID.toString(), KEYCLOAK_ID.toString()));
+        assertThrows(ForbiddenException.class,
+                () -> siteService.deleteSiteById(
+                        SITE_ID.toString(), ORGANIZATION_ID.toString(), KEYCLOAK_ID.toString()));
 
         assertTrue(site.isActive());
         verify(siteRepository, never()).save(site);
@@ -312,14 +394,13 @@ class SiteServiceTest {
         when(siteRepository.findById(SITE_ID)).thenReturn(Optional.empty());
 
         assertThrows(NotFoundException.class,
-                () -> siteService.getSiteById(SITE_ID.toString(), KEYCLOAK_ID.toString()));
+                () -> siteService.getSiteById(SITE_ID.toString(), null, KEYCLOAK_ID.toString()));
 
         verifyNoInteractions(userRepository, organizationMemberRepository, siteMapper);
     }
 
-    private static SiteRequestDto siteRequest(String organizationId) {
+    private static SiteRequestDto siteRequest() {
         return SiteRequestDto.builder()
-                .ownerOrganizationId(organizationId)
                 .name("Site")
                 .addressText("Address")
                 .longitude(37.62)

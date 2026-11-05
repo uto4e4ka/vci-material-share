@@ -13,6 +13,7 @@ import com.vci_material_share.vci_material_share.common.util.UuidUtils;
 import com.vci_material_share.vci_material_share.domain.Organization;
 import com.vci_material_share.vci_material_share.domain.Site;
 import com.vci_material_share.vci_material_share.domain.User;
+import com.vci_material_share.vci_material_share.dto.site.SiteContextDto;
 import com.vci_material_share.vci_material_share.dto.site.SiteRequestDto;
 import com.vci_material_share.vci_material_share.dto.site.SiteResponseDto;
 import com.vci_material_share.vci_material_share.dto.site.UpdateSiteRequestDto;
@@ -35,41 +36,20 @@ public class SiteService {
     private final GeometryFactory geometryFactory;
 
     @Transactional
-    public SiteResponseDto createSite(SiteRequestDto dto, String keycloakId) {
-        Organization org = null;
-        User user = null;
-
-        if (dto.getOwnerOrganizationId() != null) {
-            UUID orgId = UuidUtils.parseUuid(dto.getOwnerOrganizationId(), "ownerOrganizationId");
-            org = organizationRepositery.findById(orgId)
-                    .orElseThrow(() -> new NotFoundException(Organization.class.getSimpleName(),
-                            dto.getOwnerOrganizationId()));
-            UUID keycloakUuid = UuidUtils.parseUuid(keycloakId, "keycloakId");
-            user = userRepository.findByKeycloakId(keycloakUuid)
-                    .orElseThrow(() -> new NotFoundException(User.class.getSimpleName(), keycloakId));
-            if (!organizationMemberRepository.existsByIdOrganizationIdAndIdUserId(orgId, user.getId())) {
-                throw new ForbiddenException("Пользователь не является участником организации");
-            }
-        } else {
-            UUID keycloakUuid = UuidUtils.parseUuid(keycloakId, "keycloakId");
-            user = userRepository.findByKeycloakId(keycloakUuid)
-                    .orElseThrow(() -> new NotFoundException(User.class.getSimpleName(), keycloakId));
-        }
-        Site site = siteMapper.toEntity(dto, org, user);
+    public SiteResponseDto createSite(SiteRequestDto dto, String organizationId, String keycloakId) {
+        SiteContextDto context = resolveContext(organizationId, keycloakId);
+        Site site = siteMapper.toEntity(dto, context.getOrganization(), context.getUser());
         return siteMapper.mapToDto(siteRepository.saveAndFlush(site));
     }
 
     @Transactional(readOnly = true)
-    public SiteResponseDto getSiteById(String siteId, String keycloakId) {
+    public SiteResponseDto getSiteById(String siteId, String organizationId, String keycloakId) {
         UUID parsedSiteId = UuidUtils.parseUuid(siteId, "siteId");
         Site site = siteRepository.findById(parsedSiteId).orElseThrow(
                 () -> new NotFoundException(Site.class.getSimpleName(), siteId));
 
-        UUID parsedKeycloakId = UuidUtils.parseUuid(keycloakId, "keycloakId");
-        User user = userRepository.findByKeycloakId(parsedKeycloakId)
-                .orElseThrow(() -> new NotFoundException(User.class.getSimpleName(), keycloakId));
-
-        if (!isUserOwnsOrMemberOfSiteOwner(site, user)) {
+        SiteContextDto context = resolveContext(organizationId, keycloakId);
+        if (!isSiteInContext(site, context)) {
             throw new NotFoundException(Site.class.getSimpleName(), siteId);
         }
 
@@ -77,16 +57,14 @@ public class SiteService {
     }
 
     @Transactional
-    public SiteResponseDto updateSiteById(String siteId, UpdateSiteRequestDto dto, String keycloakId) {
+    public SiteResponseDto updateSiteById(String siteId, UpdateSiteRequestDto dto, String organizationId,
+            String keycloakId) {
         UUID parsedSiteId = UuidUtils.parseUuid(siteId, "siteId");
         Site site = siteRepository.findById(parsedSiteId).orElseThrow(
                 () -> new NotFoundException(Site.class.getSimpleName(), siteId));
 
-        UUID parsedKeycloakId = UuidUtils.parseUuid(keycloakId, "keycloakId");
-        User user = userRepository.findByKeycloakId(parsedKeycloakId)
-                .orElseThrow(() -> new NotFoundException(User.class.getSimpleName(), keycloakId));
-
-        if (!isUserOwnsOrMemberOfSiteOwner(site, user)) {
+        SiteContextDto context = resolveContext(organizationId, keycloakId);
+        if (!isSiteInContext(site, context)) {
             throw new NotFoundException(Site.class.getSimpleName(), siteId);
         }
 
@@ -97,16 +75,13 @@ public class SiteService {
     }
 
     @Transactional
-    public void deleteSiteById(String siteId, String keycloakId) {
+    public void deleteSiteById(String siteId, String organizationId, String keycloakId) {
         UUID parsedSiteId = UuidUtils.parseUuid(siteId, "siteId");
         Site site = siteRepository.findById(parsedSiteId).orElseThrow(
                 () -> new NotFoundException(Site.class.getSimpleName(), siteId));
 
-        UUID parsedKeycloakId = UuidUtils.parseUuid(keycloakId, "keycloakId");
-        User user = userRepository.findByKeycloakId(parsedKeycloakId)
-                .orElseThrow(() -> new NotFoundException(User.class.getSimpleName(), keycloakId));
-
-        if (!isUserOwnsOrMemberOfSiteOwner(site, user)) {
+        SiteContextDto context = resolveContext(organizationId, keycloakId);
+        if (!isSiteInContext(site, context)) {
             throw new NotFoundException(Site.class.getSimpleName(), siteId);
         }
 
@@ -114,15 +89,34 @@ public class SiteService {
         siteRepository.save(site);
     }
 
-    private boolean isUserOwnsOrMemberOfSiteOwner(Site site, User user) {
-        if (site.getOwnerUser() != null) {
-            return site.getOwnerUser().getId().equals(user.getId());
+    private SiteContextDto resolveContext(String organizationId, String keycloakId) {
+        if (organizationId == null || organizationId.isBlank()) {
+            return new SiteContextDto(null, loadUser(keycloakId));
         }
-        if (site.getOwnerOrganization() != null) {
-            UUID orgId = site.getOwnerOrganization().getId();
-            return organizationMemberRepository
-                    .existsByIdOrganizationIdAndIdUserId(orgId, user.getId());
+
+        UUID parsedOrganizationId = UuidUtils.parseUuid(organizationId, "organizationId");
+        Organization organization = organizationRepositery.findById(parsedOrganizationId)
+                .orElseThrow(() -> new NotFoundException(Organization.class.getSimpleName(), organizationId));
+        User user = loadUser(keycloakId);
+        if (!organizationMemberRepository
+                .existsByIdOrganizationIdAndIdUserId(parsedOrganizationId, user.getId())) {
+            throw new ForbiddenException("Пользователь не является участником организации");
         }
-        return false;
+        return new SiteContextDto(organization, user);
+    }
+
+    private User loadUser(String keycloakId) {
+        UUID parsedKeycloakId = UuidUtils.parseUuid(keycloakId, "keycloakId");
+        return userRepository.findByKeycloakId(parsedKeycloakId)
+                .orElseThrow(() -> new NotFoundException(User.class.getSimpleName(), keycloakId));
+    }
+
+    private boolean isSiteInContext(Site site, SiteContextDto context) {
+        if (context.getOrganization() != null) {
+            return site.getOwnerOrganization() != null
+                    && context.getOrganization().getId().equals(site.getOwnerOrganization().getId());
+        }
+        return site.getOwnerUser() != null
+                && context.getUser().getId().equals(site.getOwnerUser().getId());
     }
 }
