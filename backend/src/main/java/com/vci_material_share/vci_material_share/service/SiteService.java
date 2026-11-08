@@ -4,9 +4,14 @@ import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.UUID;
 
+import com.vci_material_share.vci_material_share.dto.site.*;
+import com.vci_material_share.vci_material_share.input_enums.SiteSortRequested;
+import com.vci_material_share.vci_material_share.input_enums.SiteStatusRequested;
 import org.locationtech.jts.geom.Coordinate;
 import org.locationtech.jts.geom.GeometryFactory;
 import org.locationtech.jts.geom.Point;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -19,17 +24,13 @@ import com.vci_material_share.vci_material_share.domain.Organization;
 import com.vci_material_share.vci_material_share.domain.Site;
 import com.vci_material_share.vci_material_share.domain.User;
 import com.vci_material_share.vci_material_share.domain.enum_custom.DealStatus;
-import com.vci_material_share.vci_material_share.dto.site.Location;
-import com.vci_material_share.vci_material_share.dto.site.SiteContextDto;
-import com.vci_material_share.vci_material_share.dto.site.SiteRequestDto;
-import com.vci_material_share.vci_material_share.dto.site.SiteResponseDto;
-import com.vci_material_share.vci_material_share.dto.site.UpdateSiteRequestDto;
 import com.vci_material_share.vci_material_share.mapper.SiteMapper;
 import com.vci_material_share.vci_material_share.repository.OrganizationMemberRepository;
 import com.vci_material_share.vci_material_share.repository.OrganizationRepository;
 import com.vci_material_share.vci_material_share.repository.SiteRepository;
 import com.vci_material_share.vci_material_share.repository.UserRepository;
 import com.vci_material_share.vci_material_share.repository.WarehousItemRepository;
+import com.vci_material_share.vci_material_share.specification.SiteSpecification;
 
 import lombok.RequiredArgsConstructor;
 
@@ -237,5 +238,42 @@ public class SiteService {
 
     private NotFoundException siteNotFound() {
         return new NotFoundException(SITE_NOT_FOUND_MESSAGE);
+    }
+
+    @Transactional(readOnly = true)
+    public SiteItemsCountsDto getSites(SiteStatusRequested status, String q,
+                                       SiteSortRequested sort,
+                                       String organizationId, String keycloakId) {
+
+        SiteContextDto context = resolveContext(organizationId, keycloakId);
+        requireNotAdmin(context.getUser());
+
+        Specification<Site> specs = SiteSpecification.filter(context, status, q);
+        Sort sortOrder = toSort(sort);
+
+        List<Site> sites = siteRepository.findAll(specs, sortOrder);
+        List<SiteResponseDto> items = sites.stream().map(this::mapWithStats).toList();
+
+        Integer all = sites.size();
+        Integer active = (int)siteRepository.count(SiteSpecification.filter(context, SiteStatusRequested.ACTIVE, null));
+        Integer inactive = all - active;
+
+        return new SiteItemsCountsDto(items, new CountsDto(all, active, inactive));
+    }
+
+    private Sort toSort(SiteSortRequested sort) {
+        SiteSortRequested effective = (sort == null) ? SiteSortRequested.ACTIVE_FIRST : sort;
+        return switch (effective) {
+            case ACTIVE_FIRST -> Sort.by(
+                    Sort.Order.desc("active"),
+                    Sort.Order.desc("createdAt"),
+                    Sort.Order.asc("id"));
+            case NAME_ASC -> Sort.by(
+                    Sort.Order.asc("name").ignoreCase(),
+                    Sort.Order.asc("id"));
+            case CREATED_DESC -> Sort.by(
+                    Sort.Order.desc("createdAt"),
+                    Sort.Order.asc("id"));
+        };
     }
 }

@@ -1,23 +1,14 @@
 package com.vci_material_share.vci_material_share.controller;
 
+import com.vci_material_share.vci_material_share.dto.site.*;
+import com.vci_material_share.vci_material_share.input_enums.SiteSortRequested;
+import com.vci_material_share.vci_material_share.input_enums.SiteStatusRequested;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
-import org.springframework.web.bind.annotation.DeleteMapping;
-import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.PatchMapping;
-import org.springframework.web.bind.annotation.PathVariable;
-import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.RequestHeader;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.ResponseStatus;
-import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
 
-import com.vci_material_share.vci_material_share.dto.site.SiteRequestDto;
-import com.vci_material_share.vci_material_share.dto.site.SiteResponseDto;
-import com.vci_material_share.vci_material_share.dto.site.UpdateSiteRequestDto;
 import com.vci_material_share.vci_material_share.service.SiteService;
 
 import jakarta.validation.Valid;
@@ -82,5 +73,16 @@ public class SiteController {
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Токен не содержит sub");
         }
         return keycloakId;
+    }
+
+    @GetMapping
+    public SiteItemsCountsDto getSites(
+            @RequestParam(required = false) SiteStatusRequested status,
+            @RequestParam(required = false) String q,
+            @RequestParam(required = false) SiteSortRequested sort,
+            @RequestHeader(value = ORGANIZATION_CONTEXT_HEADER, required = false) String organizationId,
+            @AuthenticationPrincipal Jwt jwt) {
+
+        return siteService.getSites(status, q, sort, organizationId, requireKeycloakId(jwt));
     }
 }
