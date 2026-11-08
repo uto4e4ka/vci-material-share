@@ -30,33 +30,89 @@ class SiteRequestValidationTest {
     }
 
     @Test
-    void createRequestRequiresNonBlankTextAndCoordinatesWithinGeographicRanges() {
+    void createRequestRejectsBlankTextAndCoordinatesOutsideGeographicRanges() {
         SiteRequestDto request = validCreateRequest();
         request.setName(" ");
         request.setAddressText("");
-        request.setLongitude(180.1);
-        request.setLatitude(-90.1);
+        request.getLocation().setLon(180.1);
+        request.getLocation().setLat(-90.1);
 
         assertEquals(
-                Set.of("name", "addressText", "longitude", "latitude"),
+                Set.of("name", "addressText", "location.lat", "location.lon"),
+                violationFields(validator.validate(request)));
+    }
+
+    @Test
+    void createRequestRejectsMissingRequiredFields() {
+        SiteRequestDto request = new SiteRequestDto();
+
+        assertEquals(
+                Set.of("name", "addressText", "location"),
                 violationFields(validator.validate(request)));
     }
 
     @Test
     void createRequestAcceptsGeographicRangeBoundaries() {
         SiteRequestDto request = validCreateRequest();
-        request.setLongitude(-180.0);
-        request.setLatitude(90.0);
+        request.getLocation().setLon(-180.0);
+        request.getLocation().setLat(90.0);
 
         assertTrue(validator.validate(request).isEmpty());
     }
 
     @Test
-    void updateRequestRequiresEveryField() {
+    void updateRequestAllowsOmittedFields() {
         UpdateSiteRequestDto request = new UpdateSiteRequestDto();
 
+        assertTrue(validator.validate(request).isEmpty());
+    }
+
+    @Test
+    void updateRequestRejectsBlankFieldsWhenPresent() {
+        UpdateSiteRequestDto request = UpdateSiteRequestDto.builder()
+                .name(" ")
+                .addressText("")
+                .build();
+
         assertEquals(
-                Set.of("name", "addressText", "longitude", "latitude"),
+                Set.of("name", "addressText"),
+                violationFields(validator.validate(request)));
+    }
+
+    @Test
+    void updateRequestAllowsSpacesAndTabsInsideText() {
+        UpdateSiteRequestDto request = UpdateSiteRequestDto.builder()
+                .name("Склад  № 2")
+                .addressText("Москва,\tул.  Ленина, 1")
+                .build();
+
+        assertTrue(validator.validate(request).isEmpty());
+    }
+
+    @Test
+    void updateRequestValidatesLocationWhenPresent() {
+        UpdateSiteRequestDto request = UpdateSiteRequestDto.builder()
+                .location(Location.builder()
+                        .lat(90.1)
+                        .lon(180.1)
+                        .build())
+                .build();
+
+        assertEquals(
+                Set.of("location.lat", "location.lon"),
+                violationFields(validator.validate(request)));
+    }
+
+    @Test
+    void updateRequestRejectsIncompleteLocation() {
+        UpdateSiteRequestDto request = UpdateSiteRequestDto.builder()
+                .location(Location.builder()
+                        .lat(55.75)
+                        .build())
+                .build();
+
+        assertEquals(
+                Set.of("location.lon"),
                 violationFields(validator.validate(request)));
     }
 
@@ -64,8 +120,10 @@ class SiteRequestValidationTest {
         return SiteRequestDto.builder()
                 .name("Warehouse")
                 .addressText("Example address")
-                .longitude(0.0)
-                .latitude(0.0)
+                .location(Location.builder()
+                        .lon(0.0)
+                        .lat(0.0)
+                        .build())
                 .build();
     }
 

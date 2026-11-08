@@ -11,6 +11,7 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
 import com.vci_material_share.vci_material_share.common.exception.BusinessException;
+import com.vci_material_share.vci_material_share.common.exception.ConflictException;
 import com.vci_material_share.vci_material_share.common.exception.ForbiddenException;
 import com.vci_material_share.vci_material_share.common.exception.InvalidEnumValueException;
 import com.vci_material_share.vci_material_share.common.exception.InvalidUuidException;
@@ -59,6 +60,14 @@ public class GlobalExceptionHandler {
         return ResponseEntity.status(HttpStatus.BAD_REQUEST)
                 .body(new ErrorResponse(
                         "BUSINESS_ERROR",
+                        ex.getMessage()));
+    }
+
+    @ExceptionHandler(ConflictException.class)
+    public ResponseEntity<ErrorResponse> handleConflict(ConflictException ex) {
+        return ResponseEntity.status(HttpStatus.CONFLICT)
+                .body(new ErrorResponse(
+                        "CONFLICT",
                         ex.getMessage()));
     }
 
