@@ -1,5 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { useAuth } from '../auth/AuthContext';
+import { menuRoleFromAuth } from '../config/nav';
 import { MapContainer, TileLayer, Marker, AttributionControl, useMap } from 'react-leaflet';
 import 'leaflet/dist/leaflet.css';
 import L from 'leaflet';
@@ -143,6 +145,8 @@ const SiteRow: React.FC<{
 
 export const SitesPage: React.FC = () => {
   const navigate = useNavigate();
+  const { me } = useAuth();
+  const canCreate = menuRoleFromAuth(me?.user?.role) === 'user';
   const [filter, setFilter] = useState<Filter>('all');
   const [query, setQuery] = useState('');
   const [selectedId, setSelectedId] = useState<string | null>(MOCK_SITES[0]?.id ?? null);
@@ -224,9 +228,11 @@ export const SitesPage: React.FC = () => {
           />
         </label>
 
-        <Button icon="plus" className="ml-auto" onClick={() => navigate('/sites/new')}>
-          Создать площадку
-        </Button>
+        {canCreate && (
+          <Button icon="plus" className="ml-auto" onClick={() => navigate('/sites/new')}>
+            Создать площадку
+          </Button>
+        )}
       </div>
 
       <div className="flex-1 min-h-0 flex flex-col lg:flex-row gap-5">
