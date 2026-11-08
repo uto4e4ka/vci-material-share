@@ -1,5 +1,13 @@
 import { useState, useEffect } from 'react';
-import { BrowserRouter, Routes, Route, Navigate, Outlet, useLocation } from 'react-router-dom';
+import {
+  createBrowserRouter,
+  createRoutesFromElements,
+  RouterProvider,
+  Route,
+  Navigate,
+  Outlet,
+  useLocation,
+} from 'react-router-dom';
 import { NavigationMenu } from './components/NavigationMenu';
 import { Sidebar } from './components/Sidebar';
 import { TopBar } from './components/home/TopBar';
@@ -246,12 +254,9 @@ const AppLayout = () => {
   return layout;
 };
 
-// Главный компонент приложения
-export default function App() {
-  return (
-    <BrowserRouter>
-      <AuthProvider>
-        <Routes>
+const router = createBrowserRouter(
+  createRoutesFromElements(
+    <>
           {/* Публичные страницы: вход через Keycloak и завершение регистрации */}
           <Route path="/welcome" element={<WelcomePage />} />
           <Route path="/callback" element={<CallbackPage />} />
@@ -285,8 +290,15 @@ export default function App() {
           </Route>
 
           <Route path="*" element={<Navigate to="/404" replace />} />
-        </Routes>
-      </AuthProvider>
-    </BrowserRouter>
+    </>
+  ),
+);
+
+// Главный компонент приложения
+export default function App() {
+  return (
+    <AuthProvider>
+      <RouterProvider router={router} />
+    </AuthProvider>
   );
 }

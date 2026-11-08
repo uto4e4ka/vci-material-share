@@ -1,10 +1,9 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useBlocker, useNavigate } from 'react-router-dom';
 import { useAuth } from '../auth/AuthContext';
 import type { MeResponse } from '../auth/AuthContext';
 import { Button, Icon } from '../components/home/ui';
 import { SitePointMap, type MapPoint } from '../components/sites/SitePointMap';
-import { setSiteFormContextGuard } from '../components/siteFormContextGuard';
 import { menuRoleFromAuth } from '../config/nav';
 
 const DEFAULT_CENTER: MapPoint = { lat: 55.751244, lng: 37.618423 };
@@ -112,28 +111,24 @@ export const SiteFormPage: React.FC = () => {
   const reverseSeqRef = useRef(0);
 
   const dirty = name.trim() !== '' || address.trim() !== '' || point !== null;
+  const blocker = useBlocker(
+    ({ currentLocation, nextLocation }) =>
+      dirty && currentLocation.pathname !== nextLocation.pathname,
+  );
 
   useEffect(() => {
-    setSiteFormContextGuard(() => {
-      if (!dirty) return true;
-      const ok = window.confirm('Данные формы будут потеряны');
-      if (!ok) return false;
-      addressSourceRef.current = 'user';
-      reverseSeqRef.current += 1;
-      reverseAbortRef.current?.abort();
-      setName('');
-      setAddress('');
-      setSuggestions([]);
-      setSuggestionsOpen(false);
-      setSearching(false);
-      setActiveIndex(-1);
-      setPoint(null);
-      setCenter(DEFAULT_CENTER);
-      setFocusToken(0);
-      setErrors({});
-      return true;
-    });
-    return () => setSiteFormContextGuard(null);
+    if (blocker.state !== 'blocked') return;
+    if (window.confirm('Данные формы будут потеряны')) blocker.proceed();
+    else blocker.reset();
+  }, [blocker]);
+
+  useEffect(() => {
+    if (!dirty) return;
+    const onBeforeUnload = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+    };
+    window.addEventListener('beforeunload', onBeforeUnload);
+    return () => window.removeEventListener('beforeunload', onBeforeUnload);
   }, [dirty]);
 
   useEffect(() => {
@@ -202,12 +197,23 @@ export const SiteFormPage: React.FC = () => {
     setErrors((prev) => ({ ...prev, address: undefined, point: undefined }));
   };
 
+  const clearUnresolvedAddress = () => {
+    addressSourceRef.current = 'user';
+    setAddress('');
+    setSuggestions([]);
+    setSuggestionsOpen(false);
+    setSearching(false);
+    setActiveIndex(-1);
+    setErrors((prev) => ({ ...prev, address: 'Не удалось определить адрес' }));
+  };
+
   const fillAddressFromPoint = async (next: MapPoint) => {
     const seq = reverseSeqRef.current + 1;
     reverseSeqRef.current = seq;
     reverseAbortRef.current?.abort();
     const controller = new AbortController();
     reverseAbortRef.current = controller;
+    setErrors((prev) => ({ ...prev, address: undefined }));
     try {
       const params = new URLSearchParams({
         format: 'jsonv2',
@@ -219,10 +225,18 @@ export const SiteFormPage: React.FC = () => {
         signal: controller.signal,
         headers: nominatimHeaders,
       });
+      if (seq !== reverseSeqRef.current) return;
+      if (!response.ok) {
+        clearUnresolvedAddress();
+        return;
+      }
       const place: NominatimPlace = await response.json();
       if (seq !== reverseSeqRef.current) return;
       const label = formatAddress(place);
-      if (!label) return;
+      if (!label) {
+        clearUnresolvedAddress();
+        return;
+      }
       addressSourceRef.current = 'placed';
       setAddress(label);
       setSuggestions([]);
@@ -231,7 +245,9 @@ export const SiteFormPage: React.FC = () => {
       setActiveIndex(-1);
       setErrors((prev) => ({ ...prev, address: undefined }));
     } catch (error) {
+      if (seq !== reverseSeqRef.current) return;
       if (error instanceof DOMException && error.name === 'AbortError') return;
+      clearUnresolvedAddress();
     }
   };
 
