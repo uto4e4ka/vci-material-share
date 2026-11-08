@@ -105,10 +105,10 @@ export const SiteFormPage: React.FC = () => {
   const [center, setCenter] = useState(DEFAULT_CENTER);
   const [focusToken, setFocusToken] = useState(0);
   const [errors, setErrors] = useState<FieldErrors>({});
-  // Адрес, подставленный с карты или из подсказки, не должен снова запускать поиск.
-  const addressSourceRef = useRef<'user' | 'placed'>('user');
   const reverseAbortRef = useRef<AbortController | null>(null);
   const reverseSeqRef = useRef(0);
+  const searchAbortRef = useRef<AbortController | null>(null);
+  const searchSeqRef = useRef(0);
 
   const dirty = name.trim() !== '' || address.trim() !== '' || point !== null;
   const blocker = useBlocker(
@@ -131,58 +131,63 @@ export const SiteFormPage: React.FC = () => {
     return () => window.removeEventListener('beforeunload', onBeforeUnload);
   }, [dirty]);
 
-  useEffect(() => {
-    if (addressSourceRef.current === 'placed') return;
+  const searchAddress = async () => {
     const query = address.trim();
     if (!addressReady(query)) return;
 
+    const seq = searchSeqRef.current + 1;
+    searchSeqRef.current = seq;
+    searchAbortRef.current?.abort();
     const controller = new AbortController();
-    let cancelled = false;
-    const timer = window.setTimeout(async () => {
-      if (cancelled) return;
-      setSearching(true);
-      setSuggestionsOpen(true);
-      try {
-        const params = new URLSearchParams({
-          format: 'jsonv2',
-          q: query,
-          limit: '5',
-          addressdetails: '1',
-          countrycodes: 'ru',
-        });
-        const response = await fetch(`https://nominatim.openstreetmap.org/search?${params}`, {
-          signal: controller.signal,
-          headers: nominatimHeaders,
-        });
-        const data: unknown = await response.json();
-        if (cancelled) return;
-        const places = Array.isArray(data) ? (data as NominatimPlace[]) : [];
-        const next = places.flatMap((place) => {
-          const suggestion = toSuggestion(place);
-          return suggestion ? [suggestion] : [];
-        }).filter((suggestion, index, all) =>
-          all.findIndex((item) => item.label === suggestion.label) === index
-        );
-        setSuggestions(next);
-        setSuggestionsOpen(true);
-        setActiveIndex(next.length > 0 ? 0 : -1);
-      } catch (error) {
-        if (cancelled || (error instanceof DOMException && error.name === 'AbortError')) return;
+    searchAbortRef.current = controller;
+    setSearching(true);
+    setSuggestions([]);
+    setSuggestionsOpen(true);
+    setActiveIndex(-1);
+    try {
+      const params = new URLSearchParams({
+        format: 'jsonv2',
+        q: query,
+        limit: '5',
+        addressdetails: '1',
+        countrycodes: 'ru',
+      });
+      const response = await fetch(`https://nominatim.openstreetmap.org/search?${params}`, {
+        signal: controller.signal,
+        headers: nominatimHeaders,
+      });
+      if (seq !== searchSeqRef.current) return;
+      if (!response.ok) {
         setSuggestions([]);
+        setSuggestionsOpen(true);
         setActiveIndex(-1);
-      } finally {
-        if (!cancelled) setSearching(false);
+        return;
       }
-    }, 400);
-    return () => {
-      cancelled = true;
-      window.clearTimeout(timer);
-      controller.abort();
-    };
-  }, [address]);
+      const data: unknown = await response.json();
+      if (seq !== searchSeqRef.current) return;
+      const places = Array.isArray(data) ? (data as NominatimPlace[]) : [];
+      const next = places.flatMap((place) => {
+        const suggestion = toSuggestion(place);
+        return suggestion ? [suggestion] : [];
+      }).filter((suggestion, index, all) =>
+        all.findIndex((item) => item.label === suggestion.label) === index
+      );
+      setSuggestions(next);
+      setSuggestionsOpen(true);
+      setActiveIndex(next.length > 0 ? 0 : -1);
+    } catch (error) {
+      if (seq !== searchSeqRef.current) return;
+      if (error instanceof DOMException && error.name === 'AbortError') return;
+      setSuggestions([]);
+      setActiveIndex(-1);
+    } finally {
+      if (seq === searchSeqRef.current) setSearching(false);
+    }
+  };
 
   const selectSuggestion = (suggestion: AddressSuggestion) => {
-    addressSourceRef.current = 'placed';
+    searchSeqRef.current += 1;
+    searchAbortRef.current?.abort();
     reverseSeqRef.current += 1;
     reverseAbortRef.current?.abort();
     const next = { lat: suggestion.lat, lng: suggestion.lng };
@@ -198,7 +203,6 @@ export const SiteFormPage: React.FC = () => {
   };
 
   const clearUnresolvedAddress = () => {
-    addressSourceRef.current = 'user';
     setAddress('');
     setSuggestions([]);
     setSuggestionsOpen(false);
@@ -208,6 +212,12 @@ export const SiteFormPage: React.FC = () => {
   };
 
   const fillAddressFromPoint = async (next: MapPoint) => {
+    searchSeqRef.current += 1;
+    searchAbortRef.current?.abort();
+    setSuggestions([]);
+    setSuggestionsOpen(false);
+    setSearching(false);
+    setActiveIndex(-1);
     const seq = reverseSeqRef.current + 1;
     reverseSeqRef.current = seq;
     reverseAbortRef.current?.abort();
@@ -237,7 +247,6 @@ export const SiteFormPage: React.FC = () => {
         clearUnresolvedAddress();
         return;
       }
-      addressSourceRef.current = 'placed';
       setAddress(label);
       setSuggestions([]);
       setSuggestionsOpen(false);
@@ -256,6 +265,16 @@ export const SiteFormPage: React.FC = () => {
       setSuggestionsOpen(false);
       return;
     }
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      if (suggestionsOpen && suggestions.length > 0) {
+        const suggestion = suggestions[activeIndex] ?? suggestions[0];
+        if (suggestion) selectSuggestion(suggestion);
+        return;
+      }
+      void searchAddress();
+      return;
+    }
     if (!suggestionsOpen || suggestions.length === 0) return;
     if (event.key === 'ArrowDown') {
       event.preventDefault();
@@ -263,10 +282,6 @@ export const SiteFormPage: React.FC = () => {
     } else if (event.key === 'ArrowUp') {
       event.preventDefault();
       setActiveIndex((index) => (index <= 0 ? suggestions.length - 1 : index - 1));
-    } else if (event.key === 'Enter') {
-      event.preventDefault();
-      const suggestion = suggestions[activeIndex] ?? suggestions[0];
-      if (suggestion) selectSuggestion(suggestion);
     }
   };
 
@@ -345,22 +360,20 @@ export const SiteFormPage: React.FC = () => {
               value={address}
               autoComplete="off"
               onChange={(event) => {
-                addressSourceRef.current = 'user';
+                searchSeqRef.current += 1;
+                searchAbortRef.current?.abort();
                 reverseSeqRef.current += 1;
                 reverseAbortRef.current?.abort();
-                const value = event.target.value;
-                setAddress(value);
-                if (!addressReady(value.trim())) {
-                  setSuggestions([]);
-                  setSuggestionsOpen(false);
-                  setSearching(false);
-                  setActiveIndex(-1);
-                }
+                setAddress(event.target.value);
+                setSuggestions([]);
+                setSuggestionsOpen(false);
+                setSearching(false);
+                setActiveIndex(-1);
                 setErrors((prev) => ({ ...prev, address: undefined }));
               }}
               onKeyDown={onAddressKeyDown}
               onBlur={() => setSuggestionsOpen(false)}
-              placeholder="Введите адрес площадки"
+              placeholder="Введите адрес и нажмите Enter"
               aria-invalid={Boolean(errors.address)}
               className={`mt-1 h-11 w-full rounded-xl border px-[15px] text-sm text-gray-900 outline-none placeholder:text-gray-400 ${
                 errors.address ? 'border-red-400' : 'border-gray-200 focus:border-green-500'
