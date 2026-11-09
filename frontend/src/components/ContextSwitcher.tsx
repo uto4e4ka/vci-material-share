@@ -7,11 +7,7 @@ export const ContextSwitcher: React.FC<{ className?: string }> = ({ className })
   if (menuRoleFromAuth(me?.user?.role) !== 'user') return null;
 
   return (
-    <select
-      className={className}
-      aria-label="Контекст"
-      defaultValue="personal"
-    >
+    <select className={className} aria-label="Контекст" defaultValue="personal">
       <option value="personal">Личный</option>
     </select>
   );

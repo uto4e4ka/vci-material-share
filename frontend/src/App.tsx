@@ -1,5 +1,13 @@
 import { useState, useEffect } from 'react';
-import { BrowserRouter, Routes, Route, Navigate, Outlet, useLocation } from 'react-router-dom';
+import {
+  createBrowserRouter,
+  createRoutesFromElements,
+  RouterProvider,
+  Route,
+  Navigate,
+  Outlet,
+  useLocation,
+} from 'react-router-dom';
 import { NavigationMenu } from './components/NavigationMenu';
 import { Sidebar } from './components/Sidebar';
 import { TopBar } from './components/home/TopBar';
@@ -8,6 +16,7 @@ import { PagePlaceholder } from './components/PagePlaceholder';
 import { MOCK_MATERIALS, type Material } from './data/mockMaterials';
 import { HomePage } from './pages/HomePage';
 import { SitesPage } from './pages/SitesPage';
+import { SiteFormPage } from './pages/SiteFormPage';
 import { WelcomePage } from './pages/WelcomePage';
 import { CallbackPage } from './pages/CallbackPage';
 import { OnboardingPage } from './pages/OnboardingPage';
@@ -245,12 +254,9 @@ const AppLayout = () => {
   return layout;
 };
 
-// Главный компонент приложения
-export default function App() {
-  return (
-    <BrowserRouter>
-      <AuthProvider>
-        <Routes>
+const router = createBrowserRouter(
+  createRoutesFromElements(
+    <>
           {/* Публичные страницы: вход через Keycloak и завершение регистрации */}
           <Route path="/welcome" element={<WelcomePage />} />
           <Route path="/callback" element={<CallbackPage />} />
@@ -266,7 +272,7 @@ export default function App() {
               <Route path="/warehouse/new" element={<StubPage title="Новая позиция склада" />} />
               <Route path="/warehouse/:id" element={<StubPage title="Позиция склада" />} />
               <Route path="/sites" element={<SitesPage />} />
-              <Route path="/sites/new" element={<StubPage title="Новая площадка" />} />
+              <Route path="/sites/new" element={<SiteFormPage />} />
               <Route path="/sites/:id" element={<StubPage title="Площадка" />} />
               <Route path="/sales" element={<StubPage title="Продажи" />} />
               <Route path="/sales/new" element={<StubPage title="Создание продажи" />} />
@@ -284,8 +290,15 @@ export default function App() {
           </Route>
 
           <Route path="*" element={<Navigate to="/404" replace />} />
-        </Routes>
-      </AuthProvider>
-    </BrowserRouter>
+    </>
+  ),
+);
+
+// Главный компонент приложения
+export default function App() {
+  return (
+    <AuthProvider>
+      <RouterProvider router={router} />
+    </AuthProvider>
   );
 }
