@@ -17,6 +17,7 @@ import { MOCK_MATERIALS, type Material } from './data/mockMaterials';
 import { HomePage } from './pages/HomePage';
 import { SitesPage } from './pages/SitesPage';
 import { SiteFormPage } from './pages/SiteFormPage';
+import { SiteEditPage } from './pages/SiteEditPage';
 import { WelcomePage } from './pages/WelcomePage';
 import { CallbackPage } from './pages/CallbackPage';
 import { OnboardingPage } from './pages/OnboardingPage';
@@ -273,7 +274,7 @@ const router = createBrowserRouter(
               <Route path="/warehouse/:id" element={<StubPage title="Позиция склада" />} />
               <Route path="/sites" element={<SitesPage />} />
               <Route path="/sites/new" element={<SiteFormPage />} />
-              <Route path="/sites/:id" element={<StubPage title="Площадка" />} />
+              <Route path="/sites/:id" element={<SiteEditPage />} />
               <Route path="/sales" element={<StubPage title="Продажи" />} />
               <Route path="/sales/new" element={<StubPage title="Создание продажи" />} />
               <Route path="/purchases" element={<StubPage title="Покупки" />} />
