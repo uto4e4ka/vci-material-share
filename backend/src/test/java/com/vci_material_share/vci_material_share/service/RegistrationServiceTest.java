@@ -87,7 +87,7 @@ class RegistrationServiceTest {
         when(userRepository.existsByPhone(request.getPhone())).thenReturn(true);
 
         ValidationException exception = assertThrows(ValidationException.class, () -> {
-            registrationService.register(request, "kc-id", email);
+            registrationService.register(request, UUID.randomUUID().toString(), email);
         });
 
         assertTrue(exception.getMessage().contains("already exists"));

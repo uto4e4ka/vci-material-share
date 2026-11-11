@@ -43,6 +43,7 @@ public class RegistrationService {
 
     @Transactional(readOnly = true)
     public Optional<UserDto> findByKeycloakId(String keyCloakId) {
+        
         return userRepository.findByKeycloakId(UUID.fromString(keyCloakId)).map(UserMapper::mapToDto);
     }
 }

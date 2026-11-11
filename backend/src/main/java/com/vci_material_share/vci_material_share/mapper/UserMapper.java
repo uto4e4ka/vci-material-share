@@ -19,6 +19,10 @@ public class UserMapper {
                 .build();
     }
 
+    public static UserDto mapToDto(User user) {
+        return mapToDto(user, List.of());
+    }
+
     public static UserDto mapToDto(User user, List<Organization> orgs) {
 
         return UserDto.builder()
