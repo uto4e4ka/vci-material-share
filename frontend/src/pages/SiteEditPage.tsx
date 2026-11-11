@@ -10,7 +10,8 @@ import { Button, Icon } from '../components/home/ui';
 import { addressReady, pointInRange, reverseGeocode, searchAddresses, type AddressSuggestion } from '../components/sites/geocode';
 import { SitePointMap, type MapPoint } from '../components/sites/SitePointMap';
 import { menuRoleFromAuth } from '../config/nav';
-import { setOrganizationId, useOrganizationId } from '../context/organization';
+import { useSitesContext } from '../context/SitesContext';
+import { useOrganizationId } from '../context/organization';
 
 const DEFAULT_CENTER: MapPoint = { lat: 55.751244, lng: 37.618423 };
 const POINT_LOCKED_TEXT = 'Точку нельзя изменить: по позициям площадки есть активные сделки';
@@ -98,6 +99,7 @@ export const SiteEditPage: React.FC = () => {
   const navigate = useNavigate();
   const { me } = useAuth();
   const organizationId = useOrganizationId();
+  const { selectOrganization } = useSitesContext();
   const admin = menuRoleFromAuth(me?.user?.role) === 'admin';
   const reason = blockedReason(me);
 
@@ -205,12 +207,12 @@ export const SiteEditPage: React.FC = () => {
     const previous = openedOrg.current;
     if (dirtyRef.current && !window.confirm('Данные формы будут потеряны')) {
       ignoreOrgChange.current = true;
-      setOrganizationId(previous);
+      selectOrganization(previous);
       return;
     }
     skipBlock.current = true;
     navigate('/sites', { replace: true });
-  }, [organizationId, navigate]);
+  }, [organizationId, navigate, selectOrganization]);
 
   useEffect(() => {
     if (!toast) return;

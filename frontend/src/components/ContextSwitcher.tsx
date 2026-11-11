@@ -1,11 +1,10 @@
-import React from 'react';
 import { useAuth } from '../auth/AuthContext';
 import { menuRoleFromAuth } from '../config/nav';
-import { setOrganizationId, useOrganizationId } from '../context/organization';
+import { useSitesContext } from '../context/SitesContext';
 
-export const ContextSwitcher: React.FC<{ className?: string }> = ({ className }) => {
+export function ContextSwitcher({ className }: { className?: string }) {
   const { me } = useAuth();
-  const organizationId = useOrganizationId();
+  const { organizationId, organizations, selectOrganization } = useSitesContext();
   if (menuRoleFromAuth(me?.user?.role) !== 'user') return null;
 
   return (
@@ -13,12 +12,14 @@ export const ContextSwitcher: React.FC<{ className?: string }> = ({ className })
       className={className}
       aria-label="Контекст"
       value={organizationId ?? 'personal'}
-      onChange={(event) => {
-        const value = event.target.value;
-        setOrganizationId(value === 'personal' ? null : value);
-      }}
+      onChange={(event) => selectOrganization(event.target.value === 'personal' ? null : event.target.value)}
     >
       <option value="personal">Личный</option>
+      {organizations.map((organization) => (
+        <option key={organization.id} value={organization.id}>
+          {organization.name}
+        </option>
+      ))}
     </select>
   );
-};
+}

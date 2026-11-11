@@ -22,6 +22,7 @@ import { WelcomePage } from './pages/WelcomePage';
 import { CallbackPage } from './pages/CallbackPage';
 import { OnboardingPage } from './pages/OnboardingPage';
 import { AuthProvider } from './auth/AuthProvider';
+import { SitesContextProvider } from './context/SitesContextProvider';
 import { RequireAuth, FullScreenSpinner } from './auth/RequireAuth';
 import { useAuth } from './auth/AuthContext';
 import { getPageTitle } from './config/nav';
@@ -252,7 +253,7 @@ const AppLayout = () => {
   );
   if (status === 'loading') return <FullScreenSpinner />;
   if (status === 'onboarding') return <Navigate to="/onboarding" replace />;
-  return layout;
+  return <SitesContextProvider>{layout}</SitesContextProvider>;
 };
 
 const router = createBrowserRouter(
@@ -267,12 +268,13 @@ const router = createBrowserRouter(
             <Route path="/" element={<HomePage />} />
             <Route path="/map" element={<MapPage />} />
             <Route path="/404" element={<NotFoundPage />} />
+            <Route path="/sites" element={<SitesPage />} />
             <Route element={<RequireAuth><Outlet /></RequireAuth>}>
               <Route path="/profile" element={<StubPage title="Профиль" />} />
               <Route path="/warehouse" element={<StubPage title="Склад" />} />
               <Route path="/warehouse/new" element={<StubPage title="Новая позиция склада" />} />
               <Route path="/warehouse/:id" element={<StubPage title="Позиция склада" />} />
-              <Route path="/sites" element={<SitesPage />} />
+
               <Route path="/sites/new" element={<SiteFormPage />} />
               <Route path="/sites/:id" element={<SiteEditPage />} />
               <Route path="/sales" element={<StubPage title="Продажи" />} />
