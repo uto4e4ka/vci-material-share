@@ -1,60 +1,163 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
+import { Link, useLocation } from 'react-router-dom';
 import { useAuth } from '../../auth/AuthContext';
+import { redirectToKeycloak } from '../../auth/keycloak';
+import { saveReturnPath } from '../../auth/returnPath';
 import { initials, shortName } from '../../auth/userName';
+import { getPageTitle } from '../../config/nav';
+import { ContextSwitcher } from '../ContextSwitcher';
 import { Icon } from './ui';
 
-export const TopBar: React.FC = () => {
-  const { me, logout } = useAuth();
+type TopBarMode = 'desktop' | 'mobile';
+
+export const TopBar: React.FC<{ mode?: TopBarMode }> = ({ mode = 'desktop' }) => {
+  const { status, me, logout } = useAuth();
+  const location = useLocation();
+  const isGuest = status === 'anonymous';
+
+  const goAuth = (mode: 'login' | 'register') => {
+    saveReturnPath(`${location.pathname}${location.search}`);
+    redirectToKeycloak(mode);
+  };
+
+  const guestActions = (
+    <div className={`flex items-center ${mode === 'mobile' ? 'gap-1' : 'gap-2 shrink-0'}`}>
+      <button
+        type="button"
+        onClick={() => goAuth('login')}
+        className={`rounded-xl font-medium text-gray-900 hover:bg-gray-50 ${
+          mode === 'mobile' ? 'px-2 py-1.5 text-xs' : 'h-10 px-4 text-sm border border-gray-200 bg-white'
+        }`}
+      >
+        Войти
+      </button>
+      <button
+        type="button"
+        onClick={() => goAuth('register')}
+        className={`rounded-xl font-medium text-white bg-green-600 hover:bg-green-700 ${
+          mode === 'mobile' ? 'px-2 py-1.5 text-xs' : 'h-10 px-4 text-sm'
+        }`}
+      >
+        Регистрация
+      </button>
+    </div>
+  );
   const [menuOpen, setMenuOpen] = useState(false);
+  const menuRef = useRef<HTMLDivElement>(null);
   const fullName = me?.user?.full_name ?? me?.name;
+  const isHome = location.pathname === '/';
+  const title = getPageTitle(location.pathname);
 
-  return (
-    <div className="flex justify-center">
-      <div className="w-full max-w-[984px] flex items-center gap-4 bg-white rounded-2xl border border-gray-200 px-4 py-1.5 shadow-sm">
-        <label className="flex-1 flex items-center gap-2 rounded-xl border border-gray-200 bg-gray-50 px-3 py-2.5 text-sm text-gray-500 focus-within:border-green-500">
-          <Icon name="search" className="w-4 h-4 shrink-0" />
-          <input
-            type="search"
-            placeholder="Поиск"
-            className="w-full bg-transparent outline-none text-gray-900 placeholder:text-gray-500"
-          />
-        </label>
+  useEffect(() => {
+    const onDocClick = (event: MouseEvent) => {
+      if (!menuRef.current?.contains(event.target as Node)) setMenuOpen(false);
+    };
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setMenuOpen(false);
+    };
+    document.addEventListener('mousedown', onDocClick);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('mousedown', onDocClick);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, []);
 
-        <button type="button" className="relative p-2.5 rounded-xl text-gray-700 hover:bg-gray-50" aria-label="Уведомления">
-          <Icon name="bell" className="w-6 h-6" />
-          <span className="absolute top-1.5 right-1.5 w-4 h-4 rounded-full bg-green-600 text-[9px] font-bold text-white flex items-center justify-center">
-            3
-          </span>
-        </button>
+  const bell = (
+    <button type="button" className="relative p-2 rounded-xl text-gray-700 hover:bg-gray-50" aria-label="Уведомления">
+      <Icon name="bell" className="w-6 h-6" />
+      <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-red-600" />
+    </button>
+  );
 
-        <div className="relative">
+  const profileMenu = (
+    <div className="relative" ref={menuRef}>
+      <button
+        type="button"
+        onClick={() => setMenuOpen((open) => !open)}
+        className="flex items-center gap-2 rounded-xl px-2 py-1.5 hover:bg-gray-50"
+        aria-expanded={menuOpen}
+      >
+        <span className="w-7 h-7 rounded-full bg-green-50 text-green-600 text-xs font-bold flex items-center justify-center">
+          {initials(fullName)}
+        </span>
+        {mode === 'desktop' && (
+          <span className="text-sm text-gray-900 whitespace-nowrap">{shortName(fullName)}</span>
+        )}
+      </button>
+      {menuOpen && (
+        <div className="absolute right-0 top-full z-30 mt-2 w-56 rounded-xl border border-gray-200 bg-white p-1.5 shadow-lg">
+          <Link
+            to="/profile"
+            className="block rounded-lg px-3 py-2 text-sm text-gray-900 hover:bg-gray-50"
+            onClick={() => setMenuOpen(false)}
+          >
+            Профиль
+          </Link>
+          <Link
+            to="/organizations"
+            className="block rounded-lg px-3 py-2 text-sm text-gray-900 hover:bg-gray-50"
+            onClick={() => setMenuOpen(false)}
+          >
+            Организации
+          </Link>
           <button
             type="button"
-            onClick={() => setMenuOpen((open) => !open)}
-            className="flex items-center gap-2 rounded-xl px-3 py-2 hover:bg-gray-50"
-            aria-expanded={menuOpen}
+            className="w-full rounded-lg px-3 py-2 text-left text-sm text-gray-900 hover:bg-gray-50"
+            onClick={() => setMenuOpen(false)}
           >
-            <span className="w-7 h-7 rounded-full bg-green-50 text-green-600 text-xs font-bold flex items-center justify-center">
-              {initials(fullName)}
-            </span>
-            <span className="text-sm font-semibold text-gray-900">{shortName(fullName)}</span>
-            <Icon name="chevronDown" className="w-4 h-4 text-gray-500" />
+            Настройки
           </button>
-
-          {menuOpen && (
-            <div className="absolute right-0 top-full z-20 mt-2 w-56 rounded-xl border border-gray-200 bg-white p-1.5 shadow-lg">
-              <p className="px-3 py-2 text-xs text-gray-500 truncate">{me?.email}</p>
-              <button
-                type="button"
-                onClick={() => void logout()}
-                className="w-full rounded-lg px-3 py-2 text-left text-sm font-medium text-red-600 hover:bg-red-50"
-              >
-                Выйти
-              </button>
-            </div>
-          )}
+          <button
+            type="button"
+            onClick={() => void logout()}
+            className="w-full rounded-lg px-3 py-2 text-left text-sm font-medium text-red-600 hover:bg-red-50"
+          >
+            Выйти
+          </button>
         </div>
-      </div>
+      )}
     </div>
+  );
+
+  if (mode === 'mobile') {
+    return (
+      <div className="flex items-center gap-1">
+        <button type="button" className="p-2 rounded-xl text-gray-700 hover:bg-gray-50" aria-label="Поиск">
+          <Icon name="search" className="w-5 h-5" />
+        </button>
+        {isGuest ? guestActions : (
+          <>
+            {bell}
+            {profileMenu}
+          </>
+        )}
+      </div>
+    );
+  }
+
+  return (
+    <header className="h-16 bg-white border-b border-gray-200 px-4 flex items-center gap-3">
+      {!isHome && (
+        <h1 className="text-lg font-medium text-gray-900 whitespace-nowrap shrink-0">{title}</h1>
+      )}
+      <label className="flex-1 min-w-0 flex items-center gap-2 h-10 px-3 rounded-xl border border-gray-200 bg-gray-50 text-sm text-gray-500">
+        <Icon name="search" className="w-4 h-4 shrink-0" />
+        <input
+          type="search"
+          placeholder="Поиск"
+          className="w-full bg-transparent outline-none text-gray-900 placeholder:text-gray-500"
+        />
+      </label>
+      {isGuest ? (
+        guestActions
+      ) : (
+        <>
+          <ContextSwitcher className="h-10 rounded-xl border border-gray-200 bg-white px-3 text-sm text-gray-900" />
+          {bell}
+          {profileMenu}
+        </>
+      )}
+    </header>
   );
 };
