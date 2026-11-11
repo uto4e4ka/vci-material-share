@@ -12,5 +12,6 @@ import org.springframework.stereotype.Repository;
 public interface UserRepository extends JpaRepository<User, UUID>{
     boolean existsByEmail(String email);
     boolean existsByPhone(String phone);
+    boolean existsByKeycloakId(UUID keycloakId);
     Optional<User> findByKeycloakId(UUID keycloakId);
 }

@@ -1,6 +1,7 @@
 {
   "id": "8fe18ec4-96a9-49a2-ae47-6a22cf5bf37b",
   "realm": "material-share",
+  "loginTheme": "materialshare",
   "notBefore": 0,
   "defaultSignatureAlgorithm": "RS256",
   "revokeRefreshToken": false,
@@ -27,7 +28,7 @@
   "oauth2DevicePollingInterval": 5,
   "enabled": true,
   "sslRequired": "external",
-  "registrationAllowed": false,
+  "registrationAllowed": true,
   "registrationEmailAsUsername": false,
   "rememberMe": false,
   "verifyEmail": false,
@@ -1972,8 +1973,11 @@
       }
     ]
   },
-  "internationalizationEnabled": false,
-  "supportedLocales": [],
+  "internationalizationEnabled": true,
+  "supportedLocales": [
+    "ru"
+  ],
+  "defaultLocale": "ru",
   "authenticationFlows": [
     {
       "id": "591052f3-7e7e-4b56-a200-52f46117f29c",
