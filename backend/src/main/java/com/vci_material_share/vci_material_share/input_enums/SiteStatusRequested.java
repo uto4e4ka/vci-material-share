@@ -1,15 +1,13 @@
-package com.vci_material_share.vci_material_share.domain.enum_custom;
+package com.vci_material_share.vci_material_share.input_enums;
 
 import jakarta.persistence.EnumeratedValue;
 import lombok.AllArgsConstructor;
 
 @AllArgsConstructor
-public enum LotStatus {
-    DRAFT("draft"),
+public enum SiteStatusRequested {
+    ALL("all"),
     ACTIVE("active"),
-    RESERVED("reserved"),
-    SOLD("sold"),
-    ARCHIVE("archived");
+    INACTIVE("inactive");
 
     @EnumeratedValue
     private final String databaseValue;

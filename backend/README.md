@@ -16,3 +16,7 @@
 
 # Запуск приложенея 
 ```mvn spring-boot:run```
+
+# Документация API
+- [Авторизация и регистрация](docs/api/auth.md)
+- [Площадки (`SiteController`)](docs/api/site.md)

@@ -4,11 +4,10 @@ import jakarta.persistence.EnumeratedValue;
 import lombok.AllArgsConstructor;
 
 @AllArgsConstructor 
-public enum LotCondition {
+public enum ItemCondition {
     NEW("new"),
     USED("used"),
-    REMAINS("remains"),
-    EXPIRED("expired");
+    REMAINS("remains");
 
     @EnumeratedValue
     private final String databaseValue;
