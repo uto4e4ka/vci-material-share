@@ -4,7 +4,8 @@ import { createRoot } from 'react-dom/client';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { AuthContext } from '../src/auth/AuthContext';
 import type { MeResponse } from '../src/auth/AuthContext';
-import { SitesContextProvider } from '../src/context/SitesContextProvider';
+import { SitesContext } from '../src/context/SitesContext';
+import { MOCK_ORGANIZATIONS } from '../src/data/mockSites';
 import { ContextSwitcher } from '../src/components/ContextSwitcher';
 import { SitesPage } from '../src/pages/SitesPage';
 import { loadMockSites } from '../src/data/mockSites';
@@ -16,6 +17,7 @@ const user = {
 };
 
 export function Preview() {
+  const [organizationId, selectOrganization] = useState<string | null>(null);
   const [scenario, setScenario] = useState('ready');
   const [attempt, setAttempt] = useState(0);
   const [calls, setCalls] = useState(0);
@@ -36,7 +38,7 @@ export function Preview() {
 
   return <MemoryRouter initialEntries={['/sites']}>
     <AuthContext.Provider value={{ status: 'authenticated', me, refresh: async () => 'authenticated', logout: async () => {} }}>
-      <SitesContextProvider>
+      <SitesContext.Provider value={{ organizationId, selectOrganization, organizations: [...MOCK_ORGANIZATIONS], organizationsLoading: false, organizationsError: false, retryOrganizations: () => {} }}>
         <header className="flex flex-wrap items-center gap-4 border-b p-4">
           <label>Сценарий проверки <select aria-label="Сценарий проверки" value={scenario} onChange={(event) => selectScenario(event.target.value)}>
             <option value="ready">Список</option><option value="error">Ошибка, затем успех</option><option value="admin">Администратор</option>
@@ -49,7 +51,7 @@ export function Preview() {
           <Route path="/sites/new" element={<h1>Маршрут создания площадки</h1>} />
           <Route path="/sites/:id" element={<h1>Маршрут карточки площадки</h1>} />
         </Routes>
-      </SitesContextProvider>
+      </SitesContext.Provider>
     </AuthContext.Provider>
   </MemoryRouter>;
 }

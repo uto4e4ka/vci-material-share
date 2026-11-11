@@ -1,0 +1,74 @@
+import assert from 'node:assert/strict';
+import { afterEach, test } from 'node:test';
+import { ApiError } from '../src/api/client.ts';
+import { getSites, positionsCount, sitesForContext } from '../src/api/sites.ts';
+
+const originalFetch = globalThis.fetch;
+afterEach(() => { globalThis.fetch = originalFetch; });
+const personal = { userId: 'user-a', organizationId: null };
+const org = { userId: 'user-a', organizationId: 'org-a' };
+const site = { id: 'site-a', name: 'Склад', address_text: 'Адрес', is_active: true, owner_user_id: 'user-a', owner_org_id: null };
+
+test('personal GET sends cookies and no organization header or filters', async () => {
+  const controller = new AbortController();
+  globalThis.fetch = async (input, init) => {
+    assert.equal(input, '/api/v1/sites');
+    assert.equal(init?.credentials, 'include');
+    assert.equal(init?.signal, controller.signal);
+    assert.equal(new Headers(init?.headers).get('X-Organization-Id'), null);
+    return new Response(JSON.stringify([site]));
+  };
+  assert.deepEqual(await getSites(personal, controller.signal), [site]);
+});
+
+test('organization GET carries selected id, excludes personal and other organizations', async () => {
+  const orgSite = { ...site, id: 'org-site', owner_user_id: null, owner_org_id: 'org-a' };
+  globalThis.fetch = async (_input, init) => {
+    assert.equal(new Headers(init?.headers).get('X-Organization-Id'), 'org-a');
+    return new Response(JSON.stringify([site, orgSite, { ...orgSite, id: 'other', owner_org_id: 'org-b' }]));
+  };
+  assert.deepEqual(await getSites(org, new AbortController().signal), [orgSite]);
+});
+
+test('personal context does not mix organizations, other users or duplicate rows', () => {
+  assert.deepEqual(sitesForContext([
+    site, site,
+    { ...site, id: 'other', owner_user_id: 'user-b' },
+    { ...site, id: 'org', owner_user_id: null, owner_org_id: 'org-a' },
+    { ...site, id: 'invalid-owner', owner_org_id: 'org-a' },
+  ], personal), [site]);
+});
+
+test('empty array is valid; unknown wrapper or missing ownership is not silently accepted', () => {
+  assert.deepEqual(sitesForContext([], personal), []);
+  assert.throws(() => sitesForContext({ items: [site] }, personal));
+  assert.throws(() => sitesForContext([{ ...site, owner_user_id: undefined }], personal));
+});
+
+test('missing count renders dash; zero stays zero; invalid count never gets fabricated', () => {
+  assert.equal(positionsCount(site), '—');
+  assert.equal(positionsCount({ ...site, positions_count: 0 }), 0);
+  assert.equal(positionsCount({ ...site, positions_count: 12 }), 12);
+  assert.equal(positionsCount({ ...site, positions_count: -1 }), '—');
+});
+
+for (const status of [401, 403, 500]) {
+  test(`HTTP ${status} is preserved even for a non-JSON error`, async () => {
+    globalThis.fetch = async () => new Response('<html>Error</html>', { status });
+    await assert.rejects(getSites(personal, new AbortController().signal), (error) => {
+      assert.ok(error instanceof ApiError);
+      assert.equal(error.status, status);
+      return true;
+    });
+  });
+}
+
+test('cancelled previous-context request rejects without supplying data to caller', async () => {
+  globalThis.fetch = async (_input, init) => new Promise((_resolve, reject) => {
+    init?.signal?.addEventListener('abort', () => reject(new DOMException('Aborted', 'AbortError')));
+  });
+  const controller = new AbortController();
+  const pending = getSites(personal, controller.signal);
+  controller.abort();
+  await assert.rejects(pending, { name: 'AbortError' });
+});

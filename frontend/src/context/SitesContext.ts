@@ -1,15 +1,20 @@
 import { createContext, useContext } from 'react';
 
-interface SitesContextSelection {
+export interface OrganizationOption { id: string; name: string }
+
+export interface SitesContextValue {
   organizationId: string | null;
-  organizations: readonly { id: string; name: string }[];
+  organizations: OrganizationOption[];
+  organizationsLoading: boolean;
+  organizationsError: boolean;
   selectOrganization: (id: string | null) => void;
+  retryOrganizations: () => void;
 }
 
-export const SitesContext = createContext<SitesContextSelection | null>(null);
+export const SitesContext = createContext<SitesContextValue | null>(null);
 
-export function useSitesContext() {
-  const value = useContext(SitesContext);
-  if (!value) throw new Error('SitesContextProvider отсутствует');
-  return value;
+export function useSitesContext(): SitesContextValue {
+  const context = useContext(SitesContext);
+  if (!context) throw new Error('SitesContextProvider отсутствует');
+  return context;
 }
