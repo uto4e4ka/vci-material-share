@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { afterEach, test } from 'node:test';
 import { ApiError } from '../src/api/client.ts';
-import { createSite, siteFieldErrors, getSites, positionsCount, sitesForContext } from '../src/api/sites.ts';
+import { getSite, updateSite, activateSite, deactivateSite, createSite, siteFieldErrors, getSites, positionsCount, sitesForContext } from '../src/api/sites.ts';
 
 const originalFetch = globalThis.fetch;
 afterEach(() => { globalThis.fetch = originalFetch; });
@@ -103,3 +103,21 @@ test('backend validation fields map Java names and nested coordinates to form fi
   assert.deepEqual(siteFieldErrors({ fields: { location: 'Укажите точку на карте' } }), { point: 'Укажите точку на карте' });
   assert.deepEqual(siteFieldErrors(null), {});
 });
+
+for (const organizationId of [null, 'org-a']) {
+  test(`card operations use explicit context ${organizationId} and preserve PATCH body`, async () => {
+    const calls: string[] = [];
+    globalThis.fetch = async (url, init) => {
+      assert.equal(new Headers(init?.headers).get('X-Organization-Id'), organizationId);
+      assert.equal(init?.credentials, 'include');
+      calls.push(`${init?.method ?? 'GET'} ${url}`);
+      if (init?.method === 'PATCH') assert.deepEqual(JSON.parse(String(init.body)), { name: 'Новое название', address_text: 'Адрес' });
+      return new Response(JSON.stringify(site));
+    };
+    await getSite('site/a', organizationId);
+    await updateSite('site/a', { name: 'Новое название', address_text: 'Адрес' }, organizationId);
+    await deactivateSite('site/a', organizationId);
+    await activateSite('site/a', organizationId);
+    assert.deepEqual(calls, ['GET /api/v1/sites/site%2Fa', 'PATCH /api/v1/sites/site%2Fa', 'DELETE /api/v1/sites/site%2Fa', 'POST /api/v1/sites/site%2Fa/activate']);
+  });
+}
