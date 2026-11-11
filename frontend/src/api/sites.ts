@@ -83,3 +83,22 @@ export function siteFieldErrors(body: unknown): SiteFieldErrors {
   }
   return errors;
 }
+
+export interface SiteLocation { lat: number; lon: number }
+export interface SiteDto extends Site {
+  location: SiteLocation; created_at: string; updated_at: string; has_active_deals?: boolean;
+}
+export interface SitePatch { name: string; address_text: string; location?: SiteLocation }
+const contextHeaders = (organizationId: string | null): Record<string, string> => organizationId ? { 'X-Organization-Id': organizationId } : {};
+export function getSite(id: string, organizationId: string | null, signal?: AbortSignal): Promise<SiteDto> {
+  return apiFetch(`/sites/${encodeURIComponent(id)}`, { headers: contextHeaders(organizationId), signal });
+}
+export function updateSite(id: string, body: SitePatch, organizationId: string | null): Promise<SiteDto> {
+  return apiFetch(`/sites/${encodeURIComponent(id)}`, { method: 'PATCH', headers: contextHeaders(organizationId), body: JSON.stringify(body) });
+}
+export function deactivateSite(id: string, organizationId: string | null): Promise<SiteDto> {
+  return apiFetch(`/sites/${encodeURIComponent(id)}`, { method: 'DELETE', headers: contextHeaders(organizationId) });
+}
+export function activateSite(id: string, organizationId: string | null): Promise<SiteDto> {
+  return apiFetch(`/sites/${encodeURIComponent(id)}/activate`, { method: 'POST', headers: contextHeaders(organizationId) });
+}
