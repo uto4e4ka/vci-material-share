@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { loadMockSites, positionsCount } from '../data/mockSites';
-import type { Site, SitesContext } from '../data/mockSites';
+import { ApiError } from '../api/client';
+import { getSites, positionsCount } from '../api/sites';
+import type { Site, SitesContext } from '../api/sites';
 import { useAuth } from '../auth/AuthContext';
 import { redirectToKeycloak } from '../auth/keycloak';
 import { saveReturnPath } from '../auth/returnPath';
@@ -10,11 +11,11 @@ import { useSitesContext } from '../context/SitesContext';
 
 type Filter = 'all' | 'active' | 'inactive';
 type Result = { status: 'loading' } | { status: 'ready'; items: Site[] }
-  | { status: 'error' };
+  | { status: 'error' | 'forbidden' | 'unauthorized' };
 
 const createClass = 'inline-flex min-h-11 items-center justify-center rounded-xl bg-green-600 px-4 text-sm font-semibold text-white hover:bg-green-700';
 
-export function SitesPage({ loadSites = loadMockSites }: { loadSites?: typeof loadMockSites } = {}) {
+export function SitesPage({ loadSites = getSites }: { loadSites?: typeof getSites } = {}) {
   const { status, me } = useAuth();
   const { organizationId } = useSitesContext();
   const [attempt, setAttempt] = useState(0);
@@ -40,7 +41,7 @@ export function SitesPage({ loadSites = loadMockSites }: { loadSites?: typeof lo
   />;
 }
 
-function SitesList({ context, retry, loadSites }: { context: SitesContext; retry: () => void; loadSites: typeof loadMockSites }) {
+function SitesList({ context, retry, loadSites }: { context: SitesContext; retry: () => void; loadSites: typeof getSites }) {
   const navigate = useNavigate();
   const [result, setResult] = useState<Result>({ status: 'loading' });
   const [filter, setFilter] = useState<Filter>('all');
@@ -53,8 +54,15 @@ function SitesList({ context, retry, loadSites }: { context: SitesContext; retry
       .then((items) => {
         if (!controller.signal.aborted) setResult({ status: 'ready', items });
       })
-      .catch(() => {
-        if (!controller.signal.aborted) setResult({ status: 'error' });
+      .catch((error: unknown) => {
+        if (controller.signal.aborted) return;
+        if (error instanceof ApiError && error.status === 401) {
+          setResult({ status: 'unauthorized' });
+          saveReturnPath('/sites');
+          redirectToKeycloak('login');
+        } else {
+          setResult({ status: error instanceof ApiError && error.status === 403 ? 'forbidden' : 'error' });
+        }
       });
     return () => controller.abort();
   }, [userId, organizationId, loadSites]);
@@ -64,6 +72,9 @@ function SitesList({ context, retry, loadSites }: { context: SitesContext; retry
     (filter === 'all' || site.is_active === (filter === 'active'))
     && (!query.trim() || `${site.name} ${site.address_text}`.toLocaleLowerCase('ru').includes(query.trim().toLocaleLowerCase('ru'))));
 
+
+  if (result.status === 'forbidden') return <p role="alert" className="p-6">Нет доступа</p>;
+  if (result.status === 'unauthorized') return <p role="status" className="p-6">Переход ко входу…</p>;
 
   const resetFilters = () => { setFilter('all'); setQuery(''); };
 
