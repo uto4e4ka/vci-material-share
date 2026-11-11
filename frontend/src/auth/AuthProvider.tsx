@@ -10,6 +10,9 @@ interface AuthState {
 async function loadMe(): Promise<AuthState> {
   try {
     const me = await apiFetch<MeResponse>('/auth/me');
+    if (me.user && typeof me.user.is_admin === 'boolean') {
+      me.user.role = me.user.is_admin ? 'admin' : 'both';
+    }
     return { status: me.registered ? 'authenticated' : 'onboarding', me };
   } catch (error) {
     if (!(error instanceof ApiError) || error.status !== 401) {

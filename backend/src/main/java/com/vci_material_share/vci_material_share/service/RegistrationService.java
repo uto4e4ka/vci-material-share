@@ -36,7 +36,7 @@ public class RegistrationService {
         if (userRepository.existsByPhone(request.getPhone())) {
             throw new ValidationException("User with phone: " + request.getPhone() + " already exists");
         }
-        User user = userRepository.save(UserMapper.mapToEntity(request, keyCloakId, email));
+        User user = userRepository.saveAndFlush(UserMapper.mapToEntity(request, keyCloakId, email));
 
         return UserMapper.mapToDto(user, new ArrayList<>());
     }
