@@ -1,10 +1,16 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Link, useBlocker, useNavigate } from 'react-router-dom';
+import { Link, useBlocker, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../auth/AuthContext';
 import type { MeResponse } from '../auth/AuthContext';
 import { Button, Icon } from '../components/home/ui';
 import { SitePointMap, type MapPoint } from '../components/sites/SitePointMap';
 import { menuRoleFromAuth } from '../config/nav';
+
+import { createSite, siteFieldErrors } from '../api/sites';
+import { ApiError } from '../api/client';
+import { useSitesContext } from '../context/SitesContext';
+import { saveReturnPath } from '../auth/returnPath';
+import { redirectToKeycloak } from '../auth/keycloak';
 
 const DEFAULT_CENTER: MapPoint = { lat: 55.751244, lng: 37.618423 };
 
@@ -93,7 +99,18 @@ const Notice = ({ title, text }: { title: string; text: string }) => (
 );
 
 export const SiteFormPage: React.FC = () => {
+  const { organizationId } = useSitesContext();
+  const { me } = useAuth();
+  return <SiteForm key={`${me?.user?.id}:${organizationId ?? 'personal'}`} />;
+};
+const SiteForm: React.FC = () => {
   const navigate = useNavigate();
+  const route = useLocation();
+  const { organizationId, beforeContextChangeRef } = useSitesContext();
+  const [saving, setSaving] = useState(false);
+  const [submitError, setSubmitError] = useState('');
+  const [savedSite, setSavedSite] = useState<Awaited<ReturnType<typeof createSite>> | null>(null);
+  const submitting = useRef(false);
   const { me } = useAuth();
   const [name, setName] = useState('');
   const [address, setAddress] = useState('');
@@ -110,17 +127,18 @@ export const SiteFormPage: React.FC = () => {
   const searchAbortRef = useRef<AbortController | null>(null);
   const searchSeqRef = useRef(0);
 
-  const dirty = name.trim() !== '' || address.trim() !== '' || point !== null;
+  const dirty = !savedSite && (name.trim() !== '' || address.trim() !== '' || point !== null);
   const blocker = useBlocker(
     ({ currentLocation, nextLocation }) =>
-      dirty && currentLocation.pathname !== nextLocation.pathname,
+      !savedSite && (saving || dirty) && currentLocation.pathname !== nextLocation.pathname,
   );
 
   useEffect(() => {
     if (blocker.state !== 'blocked') return;
+    if (saving) { blocker.reset(); return; }
     if (window.confirm('Данные формы будут потеряны')) blocker.proceed();
     else blocker.reset();
-  }, [blocker]);
+  }, [blocker, saving]);
 
   useEffect(() => {
     if (!dirty) return;
@@ -130,6 +148,19 @@ export const SiteFormPage: React.FC = () => {
     window.addEventListener('beforeunload', onBeforeUnload);
     return () => window.removeEventListener('beforeunload', onBeforeUnload);
   }, [dirty]);
+
+  useEffect(() => {
+    if (!beforeContextChangeRef) return;
+    beforeContextChangeRef.current = () => !submitting.current && (!dirty || window.confirm('Данные формы будут потеряны'));
+    return () => { beforeContextChangeRef.current = null; };
+  }, [beforeContextChangeRef, dirty]);
+  useEffect(() => {
+    if (!savedSite) return;
+    navigate(route.state?.returnTo === '/warehouse/new' ? '/warehouse/new' : '/sites', {
+      replace: true, state: { message: 'Площадка создана', site_id: savedSite.id, site: savedSite, organizationId },
+    });
+  }, [savedSite, navigate, route.state, organizationId]);
+  useEffect(() => () => { searchAbortRef.current?.abort(); reverseAbortRef.current?.abort(); }, []);
 
   const searchAddress = async () => {
     const query = address.trim();
@@ -300,12 +331,37 @@ export const SiteFormPage: React.FC = () => {
     return next;
   };
 
-  const onSubmit = (event: React.FormEvent) => {
+  const onSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
+    if (submitting.current || savedSite || !me?.user) return;
     const next = validate();
     setErrors(next);
     if (Object.keys(next).length > 0) return;
-    // POST /sites подключается в отдельной задаче.
+    if (!point) return;
+    submitting.current = true;
+    setSaving(true);
+    setSubmitError('');
+    searchSeqRef.current += 1;
+    reverseSeqRef.current += 1;
+    searchAbortRef.current?.abort();
+    reverseAbortRef.current?.abort();
+    try {
+      setSavedSite(await createSite({ name, address_text: address, location: { lat: point.lat, lon: point.lng } },
+        { userId: me.user.id, organizationId }));
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 401) {
+        saveReturnPath('/sites/new'); redirectToKeycloak('login');
+      } else if (error instanceof ApiError && error.status === 403) setSubmitError('Нет доступа');
+      else if (error instanceof ApiError && error.status === 400) {
+        const message = error.message;
+        const fields: FieldErrors = siteFieldErrors(error.body);
+        if (message === 'Введите название') fields.name = message;
+        else if (message === 'Введите адрес') fields.address = message;
+        else if (message === 'Укажите точку на карте' || message === 'Укажите корректную точку на карте') fields.point = message;
+        setErrors(fields);
+        setSubmitError(Object.keys(fields).length ? '' : 'Проверьте название, адрес и точку на карте');
+      } else setSubmitError('Не удалось создать площадку. Повторите сохранение.');
+    } finally { submitting.current = false; setSaving(false); }
   };
 
   return (
@@ -324,6 +380,7 @@ export const SiteFormPage: React.FC = () => {
           className="relative z-10 w-full lg:w-[640px] shrink-0 self-start rounded-[20px] border border-gray-200 bg-white p-[25px]"
           noValidate
         >
+          <fieldset disabled={saving || Boolean(savedSite)} className="m-0 min-w-0 border-0 p-0">
           <h2 className="text-base font-semibold text-gray-900">Основное</h2>
 
           <label className="mt-4 block text-sm font-medium text-gray-700" htmlFor="site-name">
@@ -415,17 +472,20 @@ export const SiteFormPage: React.FC = () => {
           {errors.address && <p className="mt-1 text-sm text-red-600">{errors.address}</p>}
 
           <p className={`mt-4 text-sm ${errors.point ? 'text-red-600' : 'text-gray-500'}`}>
-            {point
+            {errors.point || (point
               ? `Точка на карте: ${point.lat.toFixed(5)}, ${point.lng.toFixed(5)}`
-              : errors.point || 'Укажите точку на карте'}
+              : 'Укажите точку на карте')}
           </p>
 
           <div className="mt-5 flex flex-wrap gap-3">
-            <Button type="submit">Сохранить</Button>
+            <Button type="submit" disabled={saving || Boolean(savedSite)}>{saving ? 'Сохранение…' : 'Сохранить'}</Button>
             <Button type="button" variant="secondary" onClick={() => navigate('/sites')}>
               Отмена
             </Button>
           </div>
+          </fieldset>
+          {saving && <p role="status" className="mt-3 text-sm">Сохранение площадки…</p>}
+          {submitError && <p role="alert" className="mt-3 text-sm text-red-600">{submitError}</p>}
         </form>
 
         <section className="relative flex-1 min-h-[360px] rounded-[20px] overflow-hidden border border-gray-200">
@@ -434,6 +494,7 @@ export const SiteFormPage: React.FC = () => {
             focusToken={focusToken}
             point={point}
             onPointChange={(next) => {
+              if (saving || savedSite) return;
               setPoint(next);
               setErrors((prev) => ({ ...prev, point: undefined }));
               void fillAddressFromPoint(next);

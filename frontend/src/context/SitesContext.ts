@@ -8,6 +8,7 @@ export interface SitesContextValue {
   organizationsLoading: boolean;
   organizationsError: boolean;
   selectOrganization: (id: string | null) => void;
+  beforeContextChangeRef?: { current: (() => boolean) | null };
   retryOrganizations: () => void;
 }
 

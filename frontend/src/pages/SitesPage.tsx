@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { ApiError } from '../api/client';
 import { getSites, positionsCount } from '../api/sites';
 import type { Site, SitesContext } from '../api/sites';
@@ -16,6 +16,7 @@ type Result = { status: 'loading' } | { status: 'ready'; items: Site[] }
 const createClass = 'inline-flex min-h-11 items-center justify-center rounded-xl bg-green-600 px-4 text-sm font-semibold text-white hover:bg-green-700';
 
 export function SitesPage({ loadSites = getSites }: { loadSites?: typeof getSites } = {}) {
+  const location = useLocation();
   const { status, me } = useAuth();
   const { organizationId } = useSitesContext();
   const [attempt, setAttempt] = useState(0);
@@ -33,12 +34,14 @@ export function SitesPage({ loadSites = getSites }: { loadSites?: typeof getSite
   }
   // Смена пользователя/контекста немедленно убирает предыдущую таблицу.
   // Поздний ответ старого запроса не может попасть в новый экземпляр.
-  return <SitesList
+  return <>
+    {location.state?.message === 'Площадка создана' && <div role="status" className="fixed right-4 top-20 z-50 rounded-xl bg-green-700 px-5 py-3 text-white shadow-lg">Площадка создана</div>}
+    <SitesList
     key={`${me.user.id}:${organizationId ?? 'personal'}:${attempt}`}
     context={{ userId: me.user.id, organizationId }}
     loadSites={loadSites}
     retry={() => setAttempt((value) => value + 1)}
-  />;
+  /></>;
 }
 
 function SitesList({ context, retry, loadSites }: { context: SitesContext; retry: () => void; loadSites: typeof getSites }) {
