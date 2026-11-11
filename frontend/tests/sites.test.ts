@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { afterEach, test } from 'node:test';
 import { ApiError } from '../src/api/client.ts';
-import { getSites, positionsCount, sitesForContext } from '../src/api/sites.ts';
+import { createSite, siteFieldErrors, getSites, positionsCount, sitesForContext } from '../src/api/sites.ts';
 
 const originalFetch = globalThis.fetch;
 afterEach(() => { globalThis.fetch = originalFetch; });
@@ -16,7 +16,7 @@ test('personal GET sends cookies and no organization header or filters', async (
     assert.equal(init?.credentials, 'include');
     assert.equal(init?.signal, controller.signal);
     assert.equal(new Headers(init?.headers).get('X-Organization-Id'), null);
-    return new Response(JSON.stringify([site]));
+    return new Response(JSON.stringify({ items: [site], counts: { all: 1, active: 1, inactive: 0 } }));
   };
   assert.deepEqual(await getSites(personal, controller.signal), [site]);
 });
@@ -25,7 +25,7 @@ test('organization GET carries selected id, excludes personal and other organiza
   const orgSite = { ...site, id: 'org-site', owner_user_id: null, owner_org_id: 'org-a' };
   globalThis.fetch = async (_input, init) => {
     assert.equal(new Headers(init?.headers).get('X-Organization-Id'), 'org-a');
-    return new Response(JSON.stringify([site, orgSite, { ...orgSite, id: 'other', owner_org_id: 'org-b' }]));
+    return new Response(JSON.stringify({ items: [site, orgSite, { ...orgSite, id: 'other', owner_org_id: 'org-b' }], counts: { all: 3, active: 3, inactive: 0 } }));
   };
   assert.deepEqual(await getSites(org, new AbortController().signal), [orgSite]);
 });
@@ -71,4 +71,35 @@ test('cancelled previous-context request rejects without supplying data to calle
   const pending = getSites(personal, controller.signal);
   controller.abort();
   await assert.rejects(pending, { name: 'AbortError' });
+});
+
+for (const organizationId of [null, 'org-a']) {
+  test(`POST sends only editable fields in context ${organizationId}`, async () => {
+    globalThis.fetch = async (url, init) => {
+      assert.equal(url, '/api/v1/sites');
+      assert.equal(init?.method, 'POST');
+      assert.equal(init?.credentials, 'include');
+      assert.equal(new Headers(init?.headers).get('X-Organization-Id'), organizationId);
+      assert.deepEqual(JSON.parse(String(init?.body)), { name: 'Склад', address_text: 'Адрес', location: { lat: 55, lon: 50 } });
+      return new Response(JSON.stringify({ ...site, owner_user_id: organizationId ? null : 'user-a', owner_org_id: organizationId }), { status: 201 });
+    };
+    const created = await createSite({ name: ' Склад ', address_text: ' Адрес ', location: { lat: 55, lon: 50 } }, { ...personal, organizationId });
+    assert.equal(created.id, site.id);
+  });
+}
+test('POST failure remains an error and does not fabricate a created site', async () => {
+  globalThis.fetch = async () => new Response(JSON.stringify({ message: 'Нет доступа' }), { status: 403 });
+  await assert.rejects(createSite({ name: 'Склад', address_text: 'Адрес', location: { lat: 0, lon: 0 } }, personal), (error) => error instanceof ApiError && error.status === 403);
+});
+
+test('GET rejects an obsolete bare array instead of treating it as an empty list', async () => {
+  globalThis.fetch = async () => new Response(JSON.stringify([site]));
+  await assert.rejects(getSites(personal, new AbortController().signal));
+});
+test('backend validation fields map Java names and nested coordinates to form fields', () => {
+  assert.deepEqual(siteFieldErrors({ error: 'VALIDATION_ERROR', fields: {
+    name: 'Введите название', addressText: 'Введите адрес', 'location.lat': 'Укажите корректную точку на карте',
+  } }), { name: 'Введите название', address: 'Введите адрес', point: 'Укажите корректную точку на карте' });
+  assert.deepEqual(siteFieldErrors({ fields: { location: 'Укажите точку на карте' } }), { point: 'Укажите точку на карте' });
+  assert.deepEqual(siteFieldErrors(null), {});
 });

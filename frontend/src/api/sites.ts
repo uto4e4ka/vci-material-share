@@ -15,8 +15,7 @@ export interface SitesContext {
   organizationId: string | null;
 }
 
-// Задача tpivt2_26-41 явно задаёт массив (OpenAPI, страница 953).
-// Обёртку {items, counts} из предложения O-4 не подставляем молча.
+// origin/dev-back: SiteItemsCountsDto возвращает { items, counts }.
 export function sitesForContext(value: unknown, context: SitesContext): Site[] {
   if (!Array.isArray(value)) throw new Error('Некорректный ответ списка площадок');
   const ids = new Set<string>();
@@ -43,11 +42,44 @@ export async function getSites(context: SitesContext, signal: AbortSignal): Prom
     signal,
     headers: context.organizationId ? { 'X-Organization-Id': context.organizationId } : {},
   });
-  return sitesForContext(data, context);
+  if (!data || typeof data !== 'object' || !('items' in data)) {
+    throw new Error('Некорректный ответ списка площадок');
+  }
+  return sitesForContext(data.items, context);
 }
 
 export function positionsCount(site: Site): number | '—' {
   return typeof site.positions_count === 'number'
     && Number.isInteger(site.positions_count) && site.positions_count >= 0
     ? site.positions_count : '—';
+}
+
+export interface CreateSiteInput { name: string; address_text: string; location: { lat: number; lon: number } }
+export async function createSite(input: CreateSiteInput, context: SitesContext): Promise<Site> {
+  const value = await apiFetch<unknown>('/sites', {
+    method: 'POST',
+    headers: context.organizationId ? { 'X-Organization-Id': context.organizationId } : {},
+    body: JSON.stringify({ name: input.name.trim(), address_text: input.address_text.trim(),
+      location: { lat: input.location.lat, lon: input.location.lon } }),
+  });
+  const [site] = sitesForContext([value], context);
+  if (!site || !site.is_active) throw new Error('Некорректный ответ создания площадки');
+  return site;
+}
+
+export interface SiteFieldErrors { name?: string; address?: string; point?: string }
+
+// GlobalExceptionHandler: { error: 'VALIDATION_ERROR', fields: { ... } }.
+export function siteFieldErrors(body: unknown): SiteFieldErrors {
+  if (!body || typeof body !== 'object' || !('fields' in body)
+    || !body.fields || typeof body.fields !== 'object') return {};
+  const fields = body.fields as Record<string, unknown>;
+  const errors: SiteFieldErrors = {};
+  if (typeof fields.name === 'string') errors.name = fields.name;
+  if (typeof fields.addressText === 'string') errors.address = fields.addressText;
+  if (typeof fields.address_text === 'string') errors.address = fields.address_text;
+  for (const key of ['location', 'location.lat', 'location.lon']) {
+    if (typeof fields[key] === 'string') { errors.point = fields[key]; break; }
+  }
+  return errors;
 }

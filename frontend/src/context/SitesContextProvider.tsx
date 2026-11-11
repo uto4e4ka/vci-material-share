@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { apiFetch } from '../api/client';
 import { useAuth } from '../auth/AuthContext';
@@ -24,6 +24,7 @@ export function SitesContextProvider({ children }: { children: ReactNode }) {
 }
 
 function SessionContext({ children, enabled }: { children: ReactNode; enabled: boolean }) {
+  const beforeContextChangeRef = useRef<(() => boolean) | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
   const [revision, setRevision] = useState(0);
   const [state, setState] = useState<OrganizationsState>({ status: enabled ? 'loading' : 'ready', items: [] });
@@ -52,10 +53,13 @@ function SessionContext({ children, enabled }: { children: ReactNode; enabled: b
   return (
     <SitesContext.Provider value={{
       organizationId,
+      beforeContextChangeRef,
       organizations: state.items,
       organizationsLoading: state.status === 'loading',
       organizationsError: state.status === 'error',
       selectOrganization: (id) => {
+        if (id === organizationId) return;
+        if (beforeContextChangeRef.current && !beforeContextChangeRef.current()) return;
         if (id === null || state.items.some((item) => item.id === id)) setSelected(id);
       },
       retryOrganizations: () => {
