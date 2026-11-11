@@ -24,7 +24,16 @@ export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise
 
   const response = await fetch(`/api/v1${path}`, { ...init, headers, credentials: 'include' });
   const text = await response.text();
-  const body: unknown = text ? JSON.parse(text) : null;
+  let body: unknown = null;
+  if (text) {
+    try {
+      body = JSON.parse(text);
+    } catch {
+      // Сохраняем HTTP-статус не-JSON ошибки (например, HTML от proxy).
+      // Успешный не-JSON ответ не выдаём за валидные данные.
+      if (response.ok) throw new Error('Некорректный ответ сервера');
+    }
+  }
 
   if (!response.ok) {
     throw new ApiError(response.status, body);

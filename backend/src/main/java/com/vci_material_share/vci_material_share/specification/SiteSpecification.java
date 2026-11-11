@@ -29,9 +29,9 @@ public class SiteSpecification {
             }
 
             if (status == SiteStatusRequested.ACTIVE) {
-                predicates.add(cb.isTrue(root.get("active")));
+                predicates.add(cb.isTrue(root.get("isActive")));
             } else if (status == SiteStatusRequested.INACTIVE) {
-                predicates.add(cb.isFalse(root.get("active")));
+                predicates.add(cb.isFalse(root.get("isActive")));
             }
 
 

@@ -3,6 +3,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { apiFetch } from '../api/client';
 import { useAuth } from '../auth/AuthContext';
 import { consumeState } from '../auth/keycloak';
+import { consumeReturnPath } from '../auth/returnPath';
 import { FullScreenSpinner } from '../auth/RequireAuth';
 
 // Сюда Keycloak возвращает пользователя после входа или регистрации.
@@ -37,7 +38,7 @@ export const CallbackPage: React.FC = () => {
       try {
         await apiFetch<void>(`/auth/callback?code=${encodeURIComponent(code)}`, { method: 'POST' });
         const status = await refresh();
-        navigate(status === 'onboarding' ? '/onboarding' : '/', { replace: true });
+        navigate(status === 'onboarding' ? '/onboarding' : consumeReturnPath(), { replace: true });
       } catch {
         fail('Не удалось завершить вход. Попробуйте ещё раз.');
       }

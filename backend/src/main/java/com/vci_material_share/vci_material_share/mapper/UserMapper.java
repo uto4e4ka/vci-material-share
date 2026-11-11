@@ -26,6 +26,7 @@ public class UserMapper {
     public static UserDto mapToDto(User user, List<Organization> orgs) {
 
         return UserDto.builder()
+                .admin(user.isAdmin())
                 .id(user.getId().toString())
                 .keycloakId(user.getKeycloakId().toString())
                 .phone(user.getPhone())

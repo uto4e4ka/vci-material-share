@@ -50,7 +50,7 @@ class RegistrationServiceTest {
         // Если в User есть fullName, его тоже лучше заполнить, так как он NOT NULL в БД
         // savedUser.setFullName("Test User");
 
-        when(userRepository.save(any(User.class))).thenReturn(savedUser);
+        when(userRepository.saveAndFlush(any(User.class))).thenReturn(savedUser);
 
         // Act
         UserDto result = registrationService.register(request, keycloakUuid.toString(), email);
@@ -58,7 +58,7 @@ class RegistrationServiceTest {
         // Assert
         assertNotNull(result);
         assertEquals(email, result.getEmail());
-        verify(userRepository, times(1)).save(any(User.class));
+        verify(userRepository, times(1)).saveAndFlush(any(User.class));
     }
 
     @Test
@@ -74,7 +74,7 @@ class RegistrationServiceTest {
         });
 
         assertTrue(exception.getMessage().contains("already exists"));
-        verify(userRepository, never()).save(any(User.class));
+        verify(userRepository, never()).saveAndFlush(any(User.class));
     }
 
     @Test
@@ -91,6 +91,6 @@ class RegistrationServiceTest {
         });
 
         assertTrue(exception.getMessage().contains("already exists"));
-        verify(userRepository, never()).save(any(User.class));
+        verify(userRepository, never()).saveAndFlush(any(User.class));
     }
 }
