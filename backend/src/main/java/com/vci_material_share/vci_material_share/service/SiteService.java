@@ -265,7 +265,7 @@ public class SiteService {
         SiteSortRequested effective = (sort == null) ? SiteSortRequested.ACTIVE_FIRST : sort;
         return switch (effective) {
             case ACTIVE_FIRST -> Sort.by(
-                    Sort.Order.desc("active"),
+                    Sort.Order.desc("isActive"),
                     Sort.Order.desc("createdAt"),
                     Sort.Order.asc("id"));
             case NAME_ASC -> Sort.by(

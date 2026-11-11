@@ -15,6 +15,8 @@ import java.util.List;
 @NoArgsConstructor 
 public class UserDto {
     private String id;
+    @JsonProperty("is_admin")
+    private boolean admin;
     @JsonProperty("keycloak_id")
     private String keycloakId;
     private String phone;
