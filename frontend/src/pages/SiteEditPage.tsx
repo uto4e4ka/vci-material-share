@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useBlocker, useNavigate, useParams } from 'react-router-dom';
 import { ApiError } from '../api/client';
-import { activateSite, deactivateSite, getSite, updateSite, type SiteDto, type SitePatch } from '../api/sites';
+import { siteFieldErrors, activateSite, deactivateSite, getSite, updateSite, type SiteDto, type SitePatch } from '../api/sites';
 import { useAuth } from '../auth/AuthContext';
 import type { MeResponse } from '../auth/AuthContext';
 import { redirectToKeycloak } from '../auth/keycloak';
@@ -11,7 +11,6 @@ import { addressReady, pointInRange, reverseGeocode, searchAddresses, type Addre
 import { SitePointMap, type MapPoint } from '../components/sites/SitePointMap';
 import { menuRoleFromAuth } from '../config/nav';
 import { useSitesContext } from '../context/SitesContext';
-import { useOrganizationId } from '../context/organization';
 
 const DEFAULT_CENTER: MapPoint = { lat: 55.751244, lng: 37.618423 };
 const POINT_LOCKED_TEXT = 'Точку нельзя изменить: по позициям площадки есть активные сделки';
@@ -98,8 +97,7 @@ export const SiteEditPage: React.FC = () => {
   const { id } = useParams();
   const navigate = useNavigate();
   const { me } = useAuth();
-  const organizationId = useOrganizationId();
-  const { selectOrganization } = useSitesContext();
+  const { organizationId, beforeContextChangeRef } = useSitesContext();
   const admin = menuRoleFromAuth(me?.user?.role) === 'admin';
   const reason = blockedReason(me);
 
@@ -132,9 +130,8 @@ export const SiteEditPage: React.FC = () => {
   const searchAbortRef = useRef<AbortController | null>(null);
   const searchSeqRef = useRef(0);
   const skipBlock = useRef(false);
-  const contextReady = useRef(false);
-  const openedOrg = useRef<string | null>(null);
-  const ignoreOrgChange = useRef(false);
+  const openedOrg = useRef(organizationId);
+  const busyRef = useRef(false);
 
   const dirty = Boolean(
     baseline &&
@@ -193,26 +190,16 @@ export const SiteEditPage: React.FC = () => {
   }, [dirty]);
 
   useEffect(() => {
-    if (!contextReady.current) {
-      contextReady.current = true;
-      openedOrg.current = organizationId;
-      return;
-    }
-    if (ignoreOrgChange.current) {
-      ignoreOrgChange.current = false;
-      openedOrg.current = organizationId;
-      return;
-    }
+    if (!beforeContextChangeRef) return;
+    beforeContextChangeRef.current = () => !busyRef.current && (!dirtyRef.current || window.confirm('Данные формы будут потеряны'));
+    return () => { beforeContextChangeRef.current = null; };
+  }, [beforeContextChangeRef]);
+
+  useEffect(() => {
     if (organizationId === openedOrg.current) return;
-    const previous = openedOrg.current;
-    if (dirtyRef.current && !window.confirm('Данные формы будут потеряны')) {
-      ignoreOrgChange.current = true;
-      selectOrganization(previous);
-      return;
-    }
     skipBlock.current = true;
     navigate('/sites', { replace: true });
-  }, [organizationId, navigate, selectOrganization]);
+  }, [organizationId, navigate]);
 
   useEffect(() => {
     if (!toast) return;
@@ -241,7 +228,7 @@ export const SiteEditPage: React.FC = () => {
     let cancelled = false;
     const key = `${id}:${loadTick}`;
 
-    getSite(id, controller.signal)
+    getSite(id, organizationId, controller.signal)
       .then((next) => {
         if (cancelled) return;
         setActionError(null);
@@ -271,7 +258,7 @@ export const SiteEditPage: React.FC = () => {
       cancelled = true;
       controller.abort();
     };
-  }, [id, loadTick, reason, applySite]);
+  }, [id, loadTick, reason, applySite, organizationId]);
 
   const goLogin = () => {
     saveReturnPath(`${window.location.pathname}${window.location.search}`);
@@ -392,7 +379,7 @@ export const SiteEditPage: React.FC = () => {
 
   const onSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
-    if (!id || admin || saving) return;
+    if (!id || admin || busyRef.current) return;
     const nextErrors = validate();
     setErrors(nextErrors);
     setFormError(null);
@@ -407,9 +394,10 @@ export const SiteEditPage: React.FC = () => {
       body.location = { lat: point.lat, lon: point.lng };
     }
 
+    busyRef.current = true;
     setSaving(true);
     try {
-      const updated = await updateSite(id, body);
+      const updated = await updateSite(id, body, organizationId);
       applySite(updated);
       setToast('Изменения сохранены');
     } catch (error) {
@@ -438,24 +426,27 @@ export const SiteEditPage: React.FC = () => {
         return;
       }
       if (error instanceof ApiError && error.status === 400) {
-        const fields = fieldFromMessage(error.message);
+        const mapped = siteFieldErrors(error.body);
+        const fields = Object.keys(mapped).length ? mapped : fieldFromMessage(error.message);
         if (fields) setErrors(fields);
         else setFormError(error.message);
         return;
       }
       setFormError('Не удалось сохранить изменения');
     } finally {
+      busyRef.current = false;
       setSaving(false);
     }
   };
 
   const onDeactivate = async () => {
-    if (!id || admin || statusBusy || pointLocked) return;
+    if (!id || admin || busyRef.current || pointLocked) return;
     setDeactivateOpen(false);
+    busyRef.current = true;
     setStatusBusy(true);
     setStatusError(null);
     try {
-      applySite(await deactivateSite(id));
+      applySite(await deactivateSite(id, organizationId));
     } catch (error) {
       if (isAbort(error)) return;
       if (error instanceof ApiError && error.status === 401) {
@@ -478,16 +469,18 @@ export const SiteEditPage: React.FC = () => {
       }
       setStatusError('Не удалось деактивировать площадку');
     } finally {
+      busyRef.current = false;
       setStatusBusy(false);
     }
   };
 
   const onActivate = async () => {
-    if (!id || admin || statusBusy) return;
+    if (!id || admin || busyRef.current) return;
+    busyRef.current = true;
     setStatusBusy(true);
     setStatusError(null);
     try {
-      applySite(await activateSite(id));
+      applySite(await activateSite(id, organizationId));
     } catch (error) {
       if (isAbort(error)) return;
       if (error instanceof ApiError && error.status === 401) {
@@ -504,6 +497,7 @@ export const SiteEditPage: React.FC = () => {
       }
       setStatusError('Не удалось активировать площадку');
     } finally {
+      busyRef.current = false;
       setStatusBusy(false);
     }
   };
@@ -542,7 +536,7 @@ export const SiteEditPage: React.FC = () => {
     typeof site.positions_count === 'number'
       ? `${site.positions_count} ${plural(site.positions_count, 'позиция', 'позиции', 'позиций')} на складе`
       : null;
-  const mapReadOnly = admin || pointLocked;
+  const mapReadOnly = saving || statusBusy || admin || pointLocked;
   const inputClass = (invalid: boolean) =>
     `h-11 w-full rounded-xl border px-[15px] text-sm text-gray-900 outline-none placeholder:text-gray-400 disabled:bg-gray-50 disabled:text-gray-500 ${
       invalid ? 'border-red-400' : 'border-gray-200 focus:border-green-500'
@@ -595,7 +589,7 @@ export const SiteEditPage: React.FC = () => {
             <input
               id="site-name"
               value={name}
-              disabled={admin}
+              disabled={admin || saving || statusBusy}
               onChange={(event) => {
                 setName(event.target.value);
                 setErrors((prev) => ({ ...prev, name: undefined }));
@@ -618,7 +612,7 @@ export const SiteEditPage: React.FC = () => {
                 aria-autocomplete="list"
                 aria-activedescendant={suggestionsOpen && activeIndex >= 0 ? `site-address-option-${activeIndex}` : undefined}
                 value={address}
-                disabled={admin}
+                disabled={admin || saving || statusBusy}
                 autoComplete="off"
                 onChange={(event) => {
                   searchSeqRef.current += 1;
@@ -692,7 +686,7 @@ export const SiteEditPage: React.FC = () => {
 
             <div className="mt-5 flex flex-wrap gap-3">
               {!admin && (
-                <Button type="submit" disabled={saving}>
+                <Button type="submit" disabled={saving || statusBusy}>
                   {saving ? 'Сохранение…' : 'Сохранить'}
                 </Button>
               )}
@@ -717,7 +711,7 @@ export const SiteEditPage: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setDeactivateOpen(true)}
-                disabled={pointLocked || statusBusy}
+                disabled={pointLocked || statusBusy || saving}
                 className="mt-4 rounded-xl border border-red-300 px-4 py-2.5 text-sm font-semibold text-red-600 hover:bg-red-50 disabled:border-gray-200 disabled:bg-gray-50 disabled:text-gray-400"
               >
                 Деактивировать
@@ -725,7 +719,7 @@ export const SiteEditPage: React.FC = () => {
             )}
             {!admin && !site.is_active && (
               <div className="mt-4">
-                <Button type="button" disabled={statusBusy} onClick={() => void onActivate()}>
+                <Button type="button" disabled={statusBusy || saving} onClick={() => void onActivate()}>
                   Активировать
                 </Button>
               </div>
