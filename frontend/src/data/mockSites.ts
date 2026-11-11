@@ -1,50 +1,63 @@
-// Моковые данные для страницы «Мои площадки», пока нет API списка площадок
-
+// Вымышленные данные в форме GET /sites. Живой API подключается в tpivt2_26-41.
 export interface Site {
   id: string;
   name: string;
-  address: string;
-  lat: number;
-  lng: number;
-  active: boolean;
-  positionsCount: number;
+  address_text: string;
+  location: { lat: number; lon: number };
+  is_active: boolean;
+  owner_user_id: string | null;
+  owner_org_id: string | null;
+  created_at: string;
+  positions_count?: number;
 }
 
-export const MOCK_SITES: Site[] = [
-  {
-    id: 'site-1',
-    name: 'Склад на Ленина',
-    address: 'ул. Ленина, 12',
-    lat: 55.7602,
-    lng: 37.6085,
-    active: true,
-    positionsCount: 8,
-  },
-  {
-    id: 'site-2',
-    name: 'База «Южная»',
-    address: 'Южное шоссе, 4',
-    lat: 55.7381,
-    lng: 37.6702,
-    active: true,
-    positionsCount: 15,
-  },
-  {
-    id: 'site-3',
-    name: 'Объект на Мира',
-    address: 'пр. Мира, 31',
-    lat: 55.7309,
-    lng: 37.5868,
-    active: true,
-    positionsCount: 3,
-  },
-  {
-    id: 'site-4',
-    name: 'Гараж на Садовой',
-    address: 'ул. Садовая, 7',
-    lat: 55.7746,
-    lng: 37.6779,
-    active: false,
-    positionsCount: 2,
-  },
+export interface SitesContext { userId: string; organizationId: string | null }
+
+export const MOCK_ORGANIZATIONS = [
+  { id: '00000000-0000-4000-8000-000000000101', name: 'Учебная организация' },
+  { id: '00000000-0000-4000-8000-000000000102', name: 'Новая организация' },
 ];
+
+export function mockSites(context: SitesContext): Site[] {
+  if (context.organizationId === MOCK_ORGANIZATIONS[1].id) return [];
+  if (context.organizationId && context.organizationId !== MOCK_ORGANIZATIONS[0].id) return [];
+  const owner = context.organizationId
+    ? { owner_user_id: null, owner_org_id: context.organizationId }
+    : { owner_user_id: context.userId, owner_org_id: null };
+  return [
+    {
+      id: '00000000-0000-4000-8000-000000000001',
+      name: context.organizationId ? 'Учебный склад организации' : 'Учебный склад',
+      address_text: 'Вымышленный город, Учебная улица, 1',
+      location: { lat: 0, lon: 0 }, is_active: true, positions_count: 3,
+      ...owner, created_at: '2026-10-01T00:00:00Z',
+    },
+    {
+      id: '00000000-0000-4000-8000-000000000002', name: 'Учебный гараж',
+      address_text: 'Вымышленный город, Примерная улица, 2',
+      location: { lat: 0, lon: 0 }, is_active: false,
+      ...owner, created_at: '2026-10-02T00:00:00Z',
+    },
+  ];
+}
+
+export function loadMockSites(context: SitesContext, signal: AbortSignal): Promise<Site[]> {
+  return new Promise((resolve, reject) => {
+    const onAbort = () => {
+      clearTimeout(timer);
+      reject(new DOMException('Aborted', 'AbortError'));
+    };
+    const timer = setTimeout(() => {
+      signal.removeEventListener('abort', onAbort);
+      resolve(mockSites(context));
+    }, 350);
+    if (signal.aborted) onAbort();
+    else signal.addEventListener('abort', onAbort, { once: true });
+  });
+}
+
+export function positionsCount(site: Site): number | '—' {
+  return typeof site.positions_count === 'number'
+    && Number.isInteger(site.positions_count) && site.positions_count >= 0
+    ? site.positions_count : '—';
+}
