@@ -1,6 +1,7 @@
 import { createContext, useContext } from 'react';
 
 export interface CurrentUser {
+  is_admin?: boolean;
   id: string;
   keycloak_id: string;
   role: 'seller' | 'buyer' | 'both' | 'admin';

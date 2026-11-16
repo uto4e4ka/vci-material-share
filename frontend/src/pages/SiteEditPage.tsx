@@ -1,7 +1,7 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Link, useBlocker, useNavigate, useParams } from 'react-router-dom';
 import { ApiError } from '../api/client';
-import { siteFieldErrors, activateSite, deactivateSite, getSite, updateSite, type SiteDto, type SitePatch } from '../api/sites';
+import { siteFieldErrors, activateSite, deactivateSite, getSite, siteStatusPatch, updateSite, type SiteDto, type SitePatch } from '../api/sites';
 import { useAuth } from '../auth/AuthContext';
 import type { MeResponse } from '../auth/AuthContext';
 import { redirectToKeycloak } from '../auth/keycloak';
@@ -9,12 +9,12 @@ import { saveReturnPath } from '../auth/returnPath';
 import { Button, Icon } from '../components/home/ui';
 import { addressReady, pointInRange, reverseGeocode, searchAddresses, type AddressSuggestion } from '../components/sites/geocode';
 import { SitePointMap, type MapPoint } from '../components/sites/SitePointMap';
+import { DEACTIVATE_CONFIRM, DEACTIVATE_LOCKED_TEXT, STATUS_CHANGE_ERROR, TOAST_ACTIVATED, TOAST_DEACTIVATED } from '../components/sites/statusCopy';
 import { menuRoleFromAuth } from '../config/nav';
 import { useSitesContext } from '../context/SitesContext';
 
 const DEFAULT_CENTER: MapPoint = { lat: 55.751244, lng: 37.618423 };
 const POINT_LOCKED_TEXT = 'Точку нельзя изменить: по позициям площадки есть активные сделки';
-const DEACTIVATE_LOCKED_TEXT = 'Нельзя деактивировать: по позициям площадки есть активные сделки';
 
 interface FieldErrors {
   name?: string;
@@ -78,9 +78,6 @@ const Notice = ({ title, text }: { title: string; text: string }) => (
   </div>
 );
 
-const DEACTIVATE_CONFIRM =
-  'Площадка будет скрыта: её позиции исчезнут с карты и из подбора. Позиции и остатки на складе не изменятся. Площадку можно вернуть кнопкой «Активировать».';
-
 const StatusPill = ({ active }: { active: boolean }) =>
   active ? (
     <span className="inline-flex items-center gap-1.5 rounded-full bg-green-50 px-2.5 py-1 text-xs font-semibold text-green-600">
@@ -98,7 +95,7 @@ export const SiteEditPage: React.FC = () => {
   const navigate = useNavigate();
   const { me } = useAuth();
   const { organizationId, beforeContextChangeRef } = useSitesContext();
-  const admin = menuRoleFromAuth(me?.user?.role) === 'admin';
+  const admin = menuRoleFromAuth(me?.user) === 'admin';
   const reason = blockedReason(me);
 
   const [site, setSite] = useState<SiteDto | null>(null);
@@ -116,6 +113,7 @@ export const SiteEditPage: React.FC = () => {
   const [errors, setErrors] = useState<FieldErrors>({});
   const [formError, setFormError] = useState<string | null>(null);
   const [statusError, setStatusError] = useState<string | null>(null);
+  const [statusRetry, setStatusRetry] = useState<'deactivate' | 'activate' | null>(null);
   const [saving, setSaving] = useState(false);
   const [statusBusy, setStatusBusy] = useState(false);
   const [deactivateOpen, setDeactivateOpen] = useState(false);
@@ -131,7 +129,11 @@ export const SiteEditPage: React.FC = () => {
   const searchSeqRef = useRef(0);
   const skipBlock = useRef(false);
   const openedOrg = useRef(organizationId);
+  const organizationIdRef = useRef(organizationId);
   const busyRef = useRef(false);
+  useLayoutEffect(() => {
+    organizationIdRef.current = organizationId;
+  }, [organizationId]);
 
   const dirty = Boolean(
     baseline &&
@@ -439,16 +441,34 @@ export const SiteEditPage: React.FC = () => {
     }
   };
 
+  const applyStatus = (next: unknown) => {
+    const patch = siteStatusPatch(next);
+    if (!patch) return false;
+    setSite((prev) => prev ? { ...prev, is_active: patch.is_active, has_active_deals: patch.has_active_deals } : prev);
+    setPointLocked(patch.has_active_deals === true);
+    setStatusError(null);
+    setStatusRetry(null);
+    setToast(patch.is_active ? TOAST_ACTIVATED : TOAST_DEACTIVATED);
+    return true;
+  };
+
   const onDeactivate = async () => {
     if (!id || admin || busyRef.current || pointLocked) return;
+    const requestOrg = organizationId;
     setDeactivateOpen(false);
     busyRef.current = true;
     setStatusBusy(true);
     setStatusError(null);
+    setStatusRetry(null);
     try {
-      applySite(await deactivateSite(id, organizationId));
+      const next = await deactivateSite(id, requestOrg);
+      if (organizationIdRef.current !== requestOrg) return;
+      if (!applyStatus(next)) {
+        setStatusError(STATUS_CHANGE_ERROR);
+        setStatusRetry('deactivate');
+      }
     } catch (error) {
-      if (isAbort(error)) return;
+      if (isAbort(error) || organizationIdRef.current !== requestOrg) return;
       if (error instanceof ApiError && error.status === 401) {
         goLogin();
         return;
@@ -456,7 +476,7 @@ export const SiteEditPage: React.FC = () => {
       if (error instanceof ApiError && error.status === 409) {
         setPointLocked(true);
         setSite((prev) => (prev ? { ...prev, has_active_deals: true } : prev));
-        setStatusError(`${DEACTIVATE_LOCKED_TEXT}. Дождитесь их завершения или отмены.`);
+        setStatusError(DEACTIVATE_LOCKED_TEXT);
         return;
       }
       if (error instanceof ApiError && error.status === 403) {
@@ -467,7 +487,8 @@ export const SiteEditPage: React.FC = () => {
         setActionError('notFound');
         return;
       }
-      setStatusError('Не удалось деактивировать площадку');
+      setStatusError(STATUS_CHANGE_ERROR);
+      setStatusRetry('deactivate');
     } finally {
       busyRef.current = false;
       setStatusBusy(false);
@@ -476,13 +497,20 @@ export const SiteEditPage: React.FC = () => {
 
   const onActivate = async () => {
     if (!id || admin || busyRef.current) return;
+    const requestOrg = organizationId;
     busyRef.current = true;
     setStatusBusy(true);
     setStatusError(null);
+    setStatusRetry(null);
     try {
-      applySite(await activateSite(id, organizationId));
+      const next = await activateSite(id, requestOrg);
+      if (organizationIdRef.current !== requestOrg) return;
+      if (!applyStatus(next)) {
+        setStatusError(STATUS_CHANGE_ERROR);
+        setStatusRetry('activate');
+      }
     } catch (error) {
-      if (isAbort(error)) return;
+      if (isAbort(error) || organizationIdRef.current !== requestOrg) return;
       if (error instanceof ApiError && error.status === 401) {
         goLogin();
         return;
@@ -495,7 +523,8 @@ export const SiteEditPage: React.FC = () => {
         setActionError('notFound');
         return;
       }
-      setStatusError('Не удалось активировать площадку');
+      setStatusError(STATUS_CHANGE_ERROR);
+      setStatusRetry('activate');
     } finally {
       busyRef.current = false;
       setStatusBusy(false);
@@ -726,9 +755,19 @@ export const SiteEditPage: React.FC = () => {
             )}
             {(pointLocked && site.is_active) || statusError ? (
               <p className="mt-3 rounded-xl bg-amber-50 px-3 py-2 text-sm text-amber-900">
-                {statusError || `${DEACTIVATE_LOCKED_TEXT}. Дождитесь их завершения или отмены.`}
+                {statusError || DEACTIVATE_LOCKED_TEXT}
               </p>
             ) : null}
+            {statusRetry && (
+              <button
+                type="button"
+                disabled={statusBusy || saving}
+                onClick={() => void (statusRetry === 'deactivate' ? onDeactivate() : onActivate())}
+                className="mt-3 text-sm font-semibold text-green-700 underline disabled:text-gray-400"
+              >
+                Повторить
+              </button>
+            )}
           </section>
         </div>
 
