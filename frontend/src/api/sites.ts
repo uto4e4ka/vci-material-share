@@ -8,6 +8,7 @@ export interface Site {
   owner_user_id: string | null;
   owner_org_id: string | null;
   positions_count?: number;
+  has_active_deals?: boolean;
 }
 
 export interface SitesContext {
@@ -34,7 +35,19 @@ export function sitesForContext(value: unknown, context: SitesContext): Site[] {
     if (!own || ids.has(item.id)) return false;
     ids.add(item.id);
     return true;
+  }).map((item) => {
+    if (!('has_active_deals' in item) || typeof item.has_active_deals === 'boolean') return item;
+    const copy = { ...item };
+    delete copy.has_active_deals;
+    return copy;
   });
+}
+
+export function siteStatusPatch(value: unknown): { is_active: boolean; has_active_deals?: boolean } | null {
+  if (!value || typeof value !== 'object' || !('is_active' in value) || typeof value.is_active !== 'boolean') return null;
+  const patch: { is_active: boolean; has_active_deals?: boolean } = { is_active: value.is_active };
+  if ('has_active_deals' in value && typeof value.has_active_deals === 'boolean') patch.has_active_deals = value.has_active_deals;
+  return patch;
 }
 
 export async function getSites(context: SitesContext, signal: AbortSignal): Promise<Site[]> {
@@ -86,7 +99,7 @@ export function siteFieldErrors(body: unknown): SiteFieldErrors {
 
 export interface SiteLocation { lat: number; lon: number }
 export interface SiteDto extends Site {
-  location: SiteLocation; created_at: string; updated_at: string; has_active_deals?: boolean;
+  location: SiteLocation; created_at: string; updated_at: string;
 }
 export interface SitePatch { name: string; address_text: string; location?: SiteLocation }
 const contextHeaders = (organizationId: string | null): Record<string, string> => organizationId ? { 'X-Organization-Id': organizationId } : {};

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { afterEach, test } from 'node:test';
 import { ApiError } from '../src/api/client.ts';
-import { getSite, updateSite, activateSite, deactivateSite, createSite, siteFieldErrors, getSites, positionsCount, sitesForContext } from '../src/api/sites.ts';
+import { getSite, updateSite, activateSite, deactivateSite, createSite, siteFieldErrors, getSites, positionsCount, siteStatusPatch, sitesForContext } from '../src/api/sites.ts';
 
 const originalFetch = globalThis.fetch;
 afterEach(() => { globalThis.fetch = originalFetch; });
@@ -43,6 +43,29 @@ test('empty array is valid; unknown wrapper or missing ownership is not silently
   assert.deepEqual(sitesForContext([], personal), []);
   assert.throws(() => sitesForContext({ items: [site] }, personal));
   assert.throws(() => sitesForContext([{ ...site, owner_user_id: undefined }], personal));
+});
+
+test('has_active_deals stays boolean and a non-boolean flag is not treated as a lock', () => {
+  const rows = sitesForContext([
+    { ...site, has_active_deals: true },
+    { ...site, id: 'site-b', has_active_deals: false },
+    { ...site, id: 'site-c' },
+    { ...site, id: 'site-d', has_active_deals: 'yes' },
+  ], personal);
+  assert.equal(rows[0].has_active_deals, true);
+  assert.equal(rows[1].has_active_deals, false);
+  assert.equal('has_active_deals' in rows[2], false);
+  assert.equal(rows[2].id, 'site-c');
+  assert.equal('has_active_deals' in rows[3], false);
+  assert.equal(rows[3].id, 'site-d');
+});
+
+test('status response keeps only boolean flags', () => {
+  assert.deepEqual(siteStatusPatch({ is_active: false, has_active_deals: false, name: 'Склад' }), { is_active: false, has_active_deals: false });
+  assert.deepEqual(siteStatusPatch({ is_active: true }), { is_active: true });
+  assert.equal(siteStatusPatch({ is_active: true, has_active_deals: 'yes' })?.has_active_deals, undefined);
+  assert.equal(siteStatusPatch(null), null);
+  assert.equal(siteStatusPatch({ name: 'Склад' }), null);
 });
 
 test('missing count renders dash; zero stays zero; invalid count never gets fabricated', () => {

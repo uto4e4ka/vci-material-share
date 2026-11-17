@@ -15,7 +15,7 @@ type OrganizationsState =
 // Это серверный источник вариантов, а не организации из mockDashboard.
 export function SitesContextProvider({ children }: { children: ReactNode }) {
   const { status, me } = useAuth();
-  const enabled = status === 'authenticated' && menuRoleFromAuth(me?.user?.role) === 'user';
+  const enabled = status === 'authenticated' && menuRoleFromAuth(me?.user) === 'user';
   return (
     <SessionContext key={enabled ? me?.user?.id : 'anonymous'} enabled={enabled}>
       {children}
