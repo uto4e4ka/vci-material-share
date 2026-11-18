@@ -1,0 +1,80 @@
+@import "tailwindcss";
+
+/* Маркеры-цены на карте «Предложения рядом» */
+.leaflet-marker-icon.price-pin-wrap {
+  width: 0 !important;
+  height: 0 !important;
+  background: none;
+  border: none;
+}
+
+.price-pin {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  white-space: nowrap;
+  padding: 5px 9px;
+  border-radius: 999px;
+  background: #ffffff;
+  color: #111827;
+  font: 600 12px/1.2 Inter, system-ui, sans-serif;
+  box-shadow: 0 4px 10px rgba(15, 23, 42, 0.14);
+  cursor: pointer;
+}
+
+.price-pin--active {
+  padding: 7px 12px;
+  background: #16a34a;
+  color: #ffffff;
+  font-size: 13px;
+}
+
+/* Метки на карте «Мои площадки» */
+.leaflet-marker-icon.site-pin-wrap {
+  width: 0 !important;
+  height: 0 !important;
+  background: none;
+  border: none;
+}
+
+.site-pin {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+  padding: 5px 10px;
+  border-radius: 999px;
+  background: #ffffff;
+  color: #111827;
+  font: 600 12px/1.2 Inter, system-ui, sans-serif;
+  box-shadow: 0 4px 10px rgba(15, 23, 42, 0.14);
+  cursor: pointer;
+}
+
+.site-pin svg {
+  width: 13px;
+  height: 13px;
+  color: #16a34a;
+}
+
+.site-pin--inactive {
+  color: #9ca3af;
+  font-weight: 500;
+  border: 1px dashed #9ca3af;
+}
+
+.site-pin--inactive svg {
+  color: #9ca3af;
+}
+
+.site-pin--selected {
+  padding: 7px 13px;
+  background: #16a34a;
+  color: #ffffff;
+  font-size: 13px;
+}
+
+.site-pin--selected svg {
+  color: #ffffff;
+}
