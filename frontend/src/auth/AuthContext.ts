@@ -2,6 +2,8 @@ import { createContext, useContext } from 'react';
 
 export interface CurrentUser {
   is_admin?: boolean;
+  blocked_at?: string | null;
+  blocked_reason?: string | null;
   id: string;
   keycloak_id: string;
   role: 'seller' | 'buyer' | 'both' | 'admin';
