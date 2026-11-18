@@ -1,0 +1,236 @@
+import type { WarehouseUnit } from '../data/mockWarehouse';
+
+export const CONDITIONS = [
+  { value: 'new', label: 'Новый' },
+  { value: 'used', label: 'Б/у' },
+  { value: 'remains', label: 'Остатки' },
+] as const;
+
+export type ItemCondition = (typeof CONDITIONS)[number]['value'];
+
+export const PHOTO_LIMIT = 5;
+export const PHOTO_MAX_BYTES = 10 * 1024 * 1024;
+
+const UNITS: readonly WarehouseUnit[] = ['kg', 't', 'm2', 'm3', 'pcs', 'bag', 'pallet', 'l'];
+
+function isUnit(value: string): value is WarehouseUnit {
+  return (UNITS as readonly string[]).includes(value);
+}
+
+export interface ItemDraft {
+  title: string;
+  categoryId: string;
+  description: string;
+  condition: '' | ItemCondition;
+  quantity: string;
+  unit: '' | WarehouseUnit;
+  lengthCm: string;
+  widthCm: string;
+  heightCm: string;
+  totalWeightKg: string;
+  volumeM3: string;
+  siteId: string;
+  storageConditions: string;
+  loadingRequired: boolean;
+  unloadingRequired: boolean;
+}
+
+export interface PhotoMeta {
+  name: string;
+  type: string;
+  size: number;
+}
+
+export interface ItemFieldErrors {
+  title?: string;
+  categoryId?: string;
+  condition?: string;
+  quantity?: string;
+  unit?: string;
+  dimensions?: string;
+  totalWeightKg?: string;
+  volumeM3?: string;
+  siteId?: string;
+  photos?: string;
+}
+
+export interface WarehouseItemCreateRequest {
+  category_id: number;
+  title: string;
+  description?: string;
+  condition: ItemCondition;
+  quantity: number;
+  unit: WarehouseUnit;
+  length_cm: number;
+  width_cm: number;
+  height_cm: number;
+  weight_per_unit_kg: number;
+  volume_per_unit_m3: number;
+  site_id: string;
+  storage_conditions?: string;
+  loading_required: boolean;
+  unloading_required: boolean;
+  photos: { url: string; sort_order: number }[];
+}
+
+export const emptyItemDraft = (): ItemDraft => ({
+  title: '',
+  categoryId: '',
+  description: '',
+  condition: '',
+  quantity: '',
+  unit: '',
+  lengthCm: '',
+  widthCm: '',
+  heightCm: '',
+  totalWeightKg: '',
+  volumeM3: '',
+  siteId: '',
+  storageConditions: '',
+  loadingRequired: false,
+  unloadingRequired: false,
+});
+
+const normalize = (raw: string) => raw.trim().replace(/\s/g, '').replace(',', '.');
+
+function parsePositive(raw: string, maxFraction: number): number | null {
+  const text = normalize(raw);
+  if (!/^\d+(\.\d+)?$/.test(text)) return null;
+  const fraction = text.includes('.') ? text.split('.')[1].length : 0;
+  if (fraction > maxFraction) return null;
+  const value = Number(text);
+  return value > 0 ? value : null;
+}
+
+function parsePositiveInt(raw: string): number | null {
+  const text = raw.trim();
+  if (!/^\d+$/.test(text)) return null;
+  const value = Number(text);
+  return Number.isInteger(value) && value > 0 ? value : null;
+}
+
+export function weightPerUnitKg(totalRaw: string, quantityRaw: string): number | null {
+  const total = parsePositive(totalRaw, 3);
+  const quantity = parsePositive(quantityRaw, 2);
+  if (total === null || quantity === null) return null;
+  const value = Math.round((total / quantity) * 1000) / 1000;
+  return value > 0 ? value : null;
+}
+
+export function isAllowedPhoto(file: PhotoMeta): boolean {
+  if (!Number.isFinite(file.size) || file.size <= 0 || file.size > PHOTO_MAX_BYTES) return false;
+  const type = file.type.toLowerCase();
+  if (type === 'image/jpeg' || type === 'image/jpg' || type === 'image/png' || type === 'image/webp') return true;
+  const name = file.name.toLowerCase();
+  return name.endsWith('.jpg') || name.endsWith('.jpeg') || name.endsWith('.png') || name.endsWith('.webp');
+}
+
+export function photoProblem(files: readonly PhotoMeta[]): string | null {
+  if (files.length < 1 || files.length > PHOTO_LIMIT) return 'Загрузите от 1 до 5 фото';
+  if (files.some((file) => !isAllowedPhoto(file))) return 'Допустимы JPG, PNG, WEBP до 10 МБ';
+  return null;
+}
+
+export function isItemDraftDirty(draft: ItemDraft, photoCount: number): boolean {
+  return Boolean(
+    draft.title.trim()
+    || draft.categoryId
+    || draft.description.trim()
+    || draft.condition
+    || draft.quantity.trim()
+    || draft.unit
+    || draft.lengthCm.trim()
+    || draft.widthCm.trim()
+    || draft.heightCm.trim()
+    || draft.totalWeightKg.trim()
+    || draft.volumeM3.trim()
+    || draft.siteId
+    || draft.storageConditions.trim()
+    || draft.loadingRequired
+    || draft.unloadingRequired
+    || photoCount > 0,
+  );
+}
+
+export function validateItemDraft(
+  draft: ItemDraft,
+  photos: readonly PhotoMeta[],
+  options: { activeSiteIds: readonly string[]; categoryIds: readonly number[] },
+): ItemFieldErrors {
+  const errors: ItemFieldErrors = {};
+  if (!draft.title.trim()) errors.title = 'Введите название';
+
+  const categoryId = Number(draft.categoryId);
+  if (!draft.categoryId || !Number.isInteger(categoryId) || !options.categoryIds.includes(categoryId)) {
+    errors.categoryId = 'Выберите конечную категорию';
+  }
+  if (draft.condition !== 'new' && draft.condition !== 'used' && draft.condition !== 'remains') {
+    errors.condition = 'Выберите состояние';
+  }
+  if (parsePositive(draft.quantity, 2) === null) errors.quantity = 'Укажите количество больше 0';
+  if (!isUnit(draft.unit)) errors.unit = 'Выберите единицу';
+  if (
+    parsePositiveInt(draft.lengthCm) === null
+    || parsePositiveInt(draft.widthCm) === null
+    || parsePositiveInt(draft.heightCm) === null
+  ) {
+    errors.dimensions = 'Укажите габариты больше 0';
+  }
+  if (parsePositive(draft.totalWeightKg, 3) === null || (parsePositive(draft.quantity, 2) !== null && weightPerUnitKg(draft.totalWeightKg, draft.quantity) === null)) {
+    errors.totalWeightKg = 'Укажите вес больше 0';
+  }
+  if (parsePositive(draft.volumeM3, 4) === null) errors.volumeM3 = 'Укажите объём больше 0';
+
+  if (!options.activeSiteIds.length || !draft.siteId) errors.siteId = 'Выберите площадку';
+  else if (!options.activeSiteIds.includes(draft.siteId)) errors.siteId = 'Выберите активную площадку';
+
+  const photosError = photoProblem(photos);
+  if (photosError) errors.photos = photosError;
+  return errors;
+}
+
+export function mockPhotoUrls(count: number): string[] {
+  return Array.from({ length: count }, (_, index) => `mock-photo-${index}`);
+}
+
+export function buildCreateRequest(draft: ItemDraft, photoUrls: readonly string[]): WarehouseItemCreateRequest {
+  const quantity = parsePositive(draft.quantity, 2);
+  const weight = weightPerUnitKg(draft.totalWeightKg, draft.quantity);
+  const volume = parsePositive(draft.volumeM3, 4);
+  const length = parsePositiveInt(draft.lengthCm);
+  const width = parsePositiveInt(draft.widthCm);
+  const height = parsePositiveInt(draft.heightCm);
+  const condition = draft.condition;
+  const unit = draft.unit;
+  if (
+    quantity === null || weight === null || volume === null
+    || length === null || width === null || height === null
+    || (condition !== 'new' && condition !== 'used' && condition !== 'remains')
+    || !isUnit(unit)
+    || photoUrls.length < 1 || photoUrls.length > PHOTO_LIMIT
+  ) {
+    throw new Error('Форма не прошла проверку');
+  }
+
+  const request: WarehouseItemCreateRequest = {
+    category_id: Number(draft.categoryId),
+    title: draft.title.trim(),
+    condition,
+    quantity,
+    unit,
+    length_cm: length,
+    width_cm: width,
+    height_cm: height,
+    weight_per_unit_kg: weight,
+    volume_per_unit_m3: volume,
+    site_id: draft.siteId,
+    loading_required: draft.loadingRequired,
+    unloading_required: draft.unloadingRequired,
+    photos: photoUrls.map((url, sort_order) => ({ url, sort_order })),
+  };
+  const description = draft.description.trim();
+  if (description) request.description = description;
+  const storage = draft.storageConditions.trim();
+  if (storage) request.storage_conditions = storage;
+  return request;
+}

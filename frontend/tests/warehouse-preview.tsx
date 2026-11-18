@@ -5,10 +5,27 @@ import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { AuthContext } from '../src/auth/AuthContext';
 import { SitesContext } from '../src/context/SitesContext';
 import { WarehousePage } from '../src/pages/WarehousePage';
+import { WarehouseFormPage } from '../src/pages/WarehouseFormPage';
 import { loadMockWarehouse } from '../src/data/mockWarehouse';
 import type { WarehouseLoader } from '../src/data/mockWarehouse';
+import type { Site } from '../src/api/sites';
+import type { CategoryLeaf } from '../src/api/categories';
 import { getActiveNavId } from '../src/config/nav';
 import '../src/index.css';
+
+const previewSites = async (context: { userId: string; organizationId: string | null }): Promise<Site[]> => [{
+  id: 'fictional-site',
+  name: context.organizationId ? 'Учебный склад организации' : 'Учебный склад',
+  address_text: 'Учебный адрес',
+  is_active: true,
+  owner_user_id: context.organizationId ? null : context.userId,
+  owner_org_id: context.organizationId,
+}];
+
+const previewCategories = async (): Promise<CategoryLeaf[]> => [
+  { id: 1, name: 'Кирпич', parent_id: null, slug: 'brick' },
+  { id: 2, name: 'Пиломатериалы', parent_id: null, slug: 'timber' },
+];
 
 function previewLoader(scenario: string): WarehouseLoader {
   let failed = false;
@@ -37,7 +54,7 @@ function PreviewPage() {
         <output>{getActiveNavId(location.pathname)}</output>
       </header>
       <Routes><Route path="/warehouse" element={<WarehousePage key={scenario} loadWarehouse={loader} />} />
-        <Route path="/warehouse/new" element={<h1>Новая позиция склада — заглушка</h1>} />
+        <Route path="/warehouse/new" element={<WarehouseFormPage loadSites={previewSites} loadCategories={previewCategories} />} />
         <Route path="/warehouse/:id" element={<h1>Позиция склада — заглушка</h1>} />
         <Route path="/sites/new" element={<h1>Создание площадки</h1>} />
         <Route path="/sales/new" element={<h1>Создание лота — заглушка</h1>} /></Routes>
