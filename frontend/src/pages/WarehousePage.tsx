@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../auth/AuthContext';
 import { redirectToKeycloak } from '../auth/keycloak';
 import { saveReturnPath } from '../auth/returnPath';
@@ -26,15 +26,27 @@ export function WarehousePage({ loadWarehouse = loadMockWarehouse }: { loadWareh
   return <WarehouseList key={`${me.user.id}:${organizationId ?? 'personal'}`} context={{ userId: me.user.id, organizationId }} loadWarehouse={loadWarehouse} />;
 }
 
+function createdMessage(state: unknown): boolean {
+  return Boolean(state && typeof state === 'object' && 'message' in state && state.message === 'Позиция создана');
+}
+
 function WarehouseList({ context, loadWarehouse }: { context: WarehouseContext; loadWarehouse: WarehouseLoader }) {
   const navigate = useNavigate();
+  const location = useLocation();
+  const created = createdMessage(location.state);
   const [attempt, setAttempt] = useState(0);
+  useEffect(() => {
+    if (!created) return;
+    const timer = window.setTimeout(() => navigate('/warehouse', { replace: true, state: null }), 4000);
+    return () => window.clearTimeout(timer);
+  }, [created, navigate]);
   return <section className="min-h-full bg-[#F2F2F7] p-4 md:p-6" aria-label="Склад">
     <div className="flex flex-wrap items-center gap-3">
       <h2 className="mr-auto text-xl font-bold text-gray-900">Склад</h2>
       <Link to="/sales/new" className={secondary}>Создать лот</Link>
       <Link to="/warehouse/new" className={primary}>Добавить позицию</Link>
     </div>
+    {created && <p role="status" className="mt-4 rounded-xl bg-green-50 px-4 py-3 text-sm font-semibold text-green-800">Позиция создана</p>}
     <WarehouseContent key={attempt} context={context} loadWarehouse={loadWarehouse} retry={() => setAttempt((value) => value + 1)} openItem={(id) => navigate(`/warehouse/${encodeURIComponent(id)}`)} />
   </section>;
 }
