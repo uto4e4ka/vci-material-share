@@ -29,7 +29,7 @@ import com.vci_material_share.vci_material_share.repository.OrganizationMemberRe
 import com.vci_material_share.vci_material_share.repository.OrganizationRepository;
 import com.vci_material_share.vci_material_share.repository.SiteRepository;
 import com.vci_material_share.vci_material_share.repository.UserRepository;
-import com.vci_material_share.vci_material_share.repository.WarehousItemRepository;
+import com.vci_material_share.vci_material_share.repository.WarehouseItemRepository;
 import com.vci_material_share.vci_material_share.specification.SiteSpecification;
 
 import lombok.RequiredArgsConstructor;
@@ -54,7 +54,7 @@ public class SiteService {
     private final SiteRepository siteRepository;
     private final UserRepository userRepository;
     private final OrganizationRepository organizationRepositery;
-    private final WarehousItemRepository warehousItemRepository;
+    private final WarehouseItemRepository warehousItemRepository;
     private final OrganizationMemberRepository organizationMemberRepository;
     private final GeometryFactory geometryFactory;
     private final SiteMapper siteMapper;
