@@ -49,6 +49,28 @@ jobs:
       - run: mvn -B verify
         env:
           DB_URL: jdbc:postgresql://localhost:5432/app
+          DB_USERNAME: postgres
+          DB_PASSWORD: postgres
+          KEYCLOAK_SERVER_URL: http://localhost:8081
+          KEYCLOAK_ISSUER_URI: http://localhost:8081/realms/material-share
+          # без Keycloak в CI: декодер создаётся по jwk-set-uri и не ходит в сеть
+          SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_JWK_SET_URI: http://localhost:8081/realms/material-share/protocol/openid-connect/certs
+          KEYCLOAK_REALM: material-share
+          KEYCLOAK_CLIENT_ID: spring-backend
+          KEYCLOAK_CLIENT_SECRET: test-client-secret
+          KEYCLOAK_ADMIN_CLIENT_ID: spring-backend-admin
+          KEYCLOAK_ADMIN_CLIENT_SECRET: test-admin-secret
+          FRONTEND_ORIGIN: http://localhost:3000
+          FRONTEND_CALLBACK_URI: http://localhost:3000/callback
+          AUTH_COOKIE_SECURE: "false"
+          AUTH_COOKIE_SAME_SITE: Lax
+          AUTH_ACCESS_MAX_AGE: "300"
+          AUTH_REFRESH_MAX_AGE: "1800"
+          MINIO_ENDPOINT: http://localhost:9000
+          MINIO_ACCESS_KEY: minioadmin
+          MINIO_SECRET_KEY: minioadmin123
+          MINIO_BUCKET_NAME: product-images
+          MINIO_PUBLIC_URL: http://localhost:9000
 
   docker:
     name: Backend — Docker-образ

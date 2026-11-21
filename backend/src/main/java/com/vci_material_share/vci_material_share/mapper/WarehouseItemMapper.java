@@ -8,7 +8,7 @@ import com.vci_material_share.vci_material_share.dto.warehouse.WarehouseItemPhot
 import com.vci_material_share.vci_material_share.dto.warehouse.WarehouseItemResponseDto;
 
 public class WarehouseItemMapper {
-    public static WarehouseItemResponseDto mapToDto(WarehousItem warehousItem, List<WarehouseItemPhoto> photos, ) {
+    public static WarehouseItemResponseDto mapToDto(WarehousItem warehousItem, List<WarehouseItemPhoto> photos) {
         return WarehouseItemResponseDto.builder()
                 .id(warehousItem.getId().toString())
                 .ownerUserId(

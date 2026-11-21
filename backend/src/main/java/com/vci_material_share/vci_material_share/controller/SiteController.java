@@ -1,9 +1,10 @@
 package com.vci_material_share.vci_material_share.controller;
 
+import com.vci_material_share.vci_material_share.ResponseEnums.SiteSortRequested;
+import com.vci_material_share.vci_material_share.ResponseEnums.SiteStatusRequested;
 import com.vci_material_share.vci_material_share.dto.site.*;
 import com.vci_material_share.vci_material_share.secure.UserAccessValidator;
-import com.vci_material_share.vci_material_share.input_enums.SiteSortRequested;
-import com.vci_material_share.vci_material_share.input_enums.SiteStatusRequested;
+
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
