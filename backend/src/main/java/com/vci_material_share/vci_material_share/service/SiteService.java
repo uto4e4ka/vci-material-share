@@ -17,23 +17,20 @@ import org.springframework.transaction.annotation.Transactional;
 
 import com.vci_material_share.vci_material_share.common.exception.BusinessException;
 import com.vci_material_share.vci_material_share.common.exception.ConflictException;
-import com.vci_material_share.vci_material_share.common.exception.ForbiddenException;
 import com.vci_material_share.vci_material_share.common.exception.NotFoundException;
 import com.vci_material_share.vci_material_share.common.util.UuidUtils;
-import com.vci_material_share.vci_material_share.domain.Organization;
 import com.vci_material_share.vci_material_share.domain.Site;
-import com.vci_material_share.vci_material_share.domain.User;
 import com.vci_material_share.vci_material_share.domain.enum_custom.DealStatus;
 import com.vci_material_share.vci_material_share.mapper.SiteMapper;
-import com.vci_material_share.vci_material_share.repository.OrganizationMemberRepository;
-import com.vci_material_share.vci_material_share.repository.OrganizationRepository;
 import com.vci_material_share.vci_material_share.repository.SiteRepository;
-import com.vci_material_share.vci_material_share.repository.UserRepository;
 import com.vci_material_share.vci_material_share.repository.WarehouseItemRepository;
+import com.vci_material_share.vci_material_share.secure.UserAccessValidator;
 import com.vci_material_share.vci_material_share.specification.SiteSpecification;
 
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class SiteService {
@@ -41,7 +38,6 @@ public class SiteService {
     private static final List<DealStatus> ACTIVE_DEAL_STATUSES =
             List.of(DealStatus.PROPOSED, DealStatus.REQUESTED, DealStatus.CONFIRMED);
 
-    private static final String NO_ACCESS_MESSAGE = "Нет доступа";
     private static final String SITE_NOT_FOUND_MESSAGE = "Площадка не найдена";
     private static final String INVALID_POINT_MESSAGE = "Укажите корректную точку на карте";
     private static final String INACTIVE_STATUS_MESSAGE = "Статус меняется отдельным действием";
@@ -52,17 +48,15 @@ public class SiteService {
             "Нельзя деактивировать: по позициям площадки есть активные сделки";
 
     private final SiteRepository siteRepository;
-    private final UserRepository userRepository;
-    private final OrganizationRepository organizationRepositery;
     private final WarehouseItemRepository warehousItemRepository;
-    private final OrganizationMemberRepository organizationMemberRepository;
     private final GeometryFactory geometryFactory;
     private final SiteMapper siteMapper;
+    private final UserAccessValidator userAccessValidator;
 
     @Transactional
     public SiteResponseDto createSite(SiteRequestDto dto, String organizationId, String keycloakId) {
-        SiteContextDto context = resolveContext(organizationId, keycloakId);
-        requireNotAdmin(context.getUser());
+        SiteContextDto context = userAccessValidator.resolveContext(organizationId, keycloakId);
+        userAccessValidator.requireNotAdmin(context.getUser());
 
         Site site = siteMapper.toEntity(dto, context.getOrganization(), context.getUser());
         site.setUpdatedAt(OffsetDateTime.now());
@@ -72,11 +66,11 @@ public class SiteService {
 
     @Transactional(readOnly = true)
     public SiteResponseDto getSiteById(String siteId, String organizationId, String keycloakId) {
-        SiteContextDto context = resolveContext(organizationId, keycloakId);
+        SiteContextDto context = userAccessValidator.resolveContext(organizationId, keycloakId);
         Site site = findSite(siteId);
 
         if (!context.getUser().isAdmin() && !isSiteInContext(site, context)) {
-            throw siteNotFound();
+            throw siteNotFound(siteId);
         }
 
         return mapWithStats(site);
@@ -85,8 +79,8 @@ public class SiteService {
     @Transactional
     public SiteResponseDto updateSiteById(String siteId, UpdateSiteRequestDto dto, String organizationId,
             String keycloakId) {
-        SiteContextDto context = resolveContext(organizationId, keycloakId);
-        requireNotAdmin(context.getUser());
+        SiteContextDto context = userAccessValidator.resolveContext(organizationId, keycloakId);
+        userAccessValidator.requireNotAdmin(context.getUser());
         rejectImmutableFields(dto);
 
         Site site = findSiteInContext(siteId, context);
@@ -108,11 +102,12 @@ public class SiteService {
 
     @Transactional
     public SiteResponseDto deleteSiteById(String siteId, String organizationId, String keycloakId) {
-        SiteContextDto context = resolveContext(organizationId, keycloakId);
-        requireNotAdmin(context.getUser());
+        SiteContextDto context = userAccessValidator.resolveContext(organizationId, keycloakId);
+        userAccessValidator.requireNotAdmin(context.getUser());
 
         Site site = findSiteInContext(siteId, context);
         if (hasActiveDeals(site.getId())) {
+            log.warn("Cannot deactivate site '{}': active deals exist", site.getId());
             throw new ConflictException(DEACTIVATION_FORBIDDEN_MESSAGE);
         }
 
@@ -124,8 +119,8 @@ public class SiteService {
 
     @Transactional
     public SiteResponseDto activateSiteById(String siteId, String organizationId, String keycloakId) {
-        SiteContextDto context = resolveContext(organizationId, keycloakId);
-        requireNotAdmin(context.getUser());
+        SiteContextDto context = userAccessValidator.resolveContext(organizationId, keycloakId);
+        userAccessValidator.requireNotAdmin(context.getUser());
 
         Site site = findSiteInContext(siteId, context);
 
@@ -137,11 +132,13 @@ public class SiteService {
 
     private void applyLocation(Site site, Location location) {
         if (location.getLat() == null || location.getLon() == null) {
+            log.warn("Invalid location for site '{}': latitude and longitude are required", site.getId());
             throw new BusinessException(INVALID_POINT_MESSAGE);
         }
 
         boolean locationChanged = isLocationChanged(site, location);
         if (locationChanged && hasActiveDeals(site.getId())) {
+            log.warn("Cannot change location of site '{}': active deals exist", site.getId());
             throw new ConflictException(LOCATION_LOCKED_MESSAGE);
         }
 
@@ -158,9 +155,11 @@ public class SiteService {
 
     private void rejectImmutableFields(UpdateSiteRequestDto dto) {
         if (dto.getIsActive() != null) {
+            log.warn("Rejected site update: status must be changed via a separate action");
             throw new BusinessException(INACTIVE_STATUS_MESSAGE);
         }
         if (dto.getOwnerUserId() != null || dto.getOwnerOrganizationId() != null) {
+            log.warn("Rejected site update: owner cannot be changed");
             throw new BusinessException(OWNER_IMMUTABLE_MESSAGE);
         }
     }
@@ -179,7 +178,7 @@ public class SiteService {
     private Site findSiteInContext(String siteId, SiteContextDto context) {
         Site site = findSite(siteId);
         if (!isSiteInContext(site, context)) {
-            throw siteNotFound();
+            throw siteNotFound(siteId);
         }
         return site;
     }
@@ -187,44 +186,7 @@ public class SiteService {
     private Site findSite(String siteId) {
         UUID parsedSiteId = UuidUtils.parseUuid(siteId, "siteId");
         return siteRepository.findById(parsedSiteId)
-                .orElseThrow(this::siteNotFound);
-    }
-
-    private SiteContextDto resolveContext(String organizationId, String keycloakId) {
-        if (organizationId == null || organizationId.isBlank()) {
-            return new SiteContextDto(null, loadActiveUser(keycloakId));
-        }
-
-        UUID parsedOrganizationId = UuidUtils.parseUuid(organizationId, "organizationId");
-        User user = loadActiveUser(keycloakId);
-
-        Organization organization = organizationRepositery.findById(parsedOrganizationId)
-                .orElseThrow(() -> new ForbiddenException(NO_ACCESS_MESSAGE));
-        if (organization.getBlockedAt() != null) {
-            throw new ForbiddenException(NO_ACCESS_MESSAGE);
-        }
-        if (!organizationMemberRepository
-                .existsByIdOrganizationIdAndIdUserId(parsedOrganizationId, user.getId())) {
-            throw new ForbiddenException(NO_ACCESS_MESSAGE);
-        }
-
-        return new SiteContextDto(organization, user);
-    }
-
-    private User loadActiveUser(String keycloakId) {
-        UUID parsedKeycloakId = UuidUtils.parseUuid(keycloakId, "keycloakId");
-        User user = userRepository.findByKeycloakId(parsedKeycloakId)
-                .orElseThrow(() -> new NotFoundException(User.class.getSimpleName(), keycloakId));
-        if (user.getBlockedAt() != null) {
-            throw new ForbiddenException(NO_ACCESS_MESSAGE);
-        }
-        return user;
-    }
-
-    private void requireNotAdmin(User user) {
-        if (user.isAdmin()) {
-            throw new ForbiddenException(NO_ACCESS_MESSAGE);
-        }
+                .orElseThrow(() -> siteNotFound(siteId));
     }
 
     private boolean isSiteInContext(Site site, SiteContextDto context) {
@@ -236,7 +198,8 @@ public class SiteService {
                 && context.getUser().getId().equals(site.getOwnerUser().getId());
     }
 
-    private NotFoundException siteNotFound() {
+    private NotFoundException siteNotFound(String siteId) {
+        log.warn("Site not found or not accessible: siteId='{}'", siteId);
         return new NotFoundException(SITE_NOT_FOUND_MESSAGE);
     }
 
@@ -245,8 +208,8 @@ public class SiteService {
                                        SiteSortRequested sort,
                                        String organizationId, String keycloakId) {
 
-        SiteContextDto context = resolveContext(organizationId, keycloakId);
-        requireNotAdmin(context.getUser());
+        SiteContextDto context = userAccessValidator.resolveContext(organizationId, keycloakId);
+        userAccessValidator.requireNotAdmin(context.getUser());
 
         Specification<Site> specs = SiteSpecification.filter(context, status, q);
         Sort sortOrder = toSort(sort);

@@ -1,0 +1,116 @@
+name: Deploy
+
+# Выкладка на сервер при пуше в main.
+# Секреты репозитория (Settings → Secrets and variables → Actions):
+#   SSH_HOST          — адрес сервера, например 176.109.103.130
+#   SSH_USER          — пользователь для входа (должен быть в группе docker)
+#   SSH_PRIVATE_KEY   — приватный ключ в формате OpenSSH (-----BEGIN OPENSSH PRIVATE KEY-----)
+#   SSH_PORT          — порт SSH, необязательно (по умолчанию 22)
+on:
+  push:
+    branches: [main]
+  # Ручной запуск из вкладки Actions
+  workflow_dispatch:
+
+# Два деплоя одновременно не нужны: новый ждёт завершения предыдущего,
+# а не отменяет его на середине сборки
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  DEPLOY_PATH: /opt/vci-material-share
+
+jobs:
+  deploy:
+    name: Выкладка на сервер
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Настройка SSH
+        env:
+          SSH_HOST: ${{ secrets.SSH_HOST }}
+          SSH_PORT: ${{ secrets.SSH_PORT || '22' }}
+          SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+        run: |
+          set -euo pipefail
+          mkdir -p ~/.ssh
+          chmod 700 ~/.ssh
+          printf '%s\n' "$SSH_PRIVATE_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          ssh-keyscan -p "$SSH_PORT" -H "$SSH_HOST" >> ~/.ssh/known_hosts 2>/dev/null
+
+      - name: Проверка подключения
+        env:
+          SSH_HOST: ${{ secrets.SSH_HOST }}
+          SSH_USER: ${{ secrets.SSH_USER }}
+          SSH_PORT: ${{ secrets.SSH_PORT || '22' }}
+        run: |
+          ssh -i ~/.ssh/deploy_key -p "$SSH_PORT" -o BatchMode=yes "$SSH_USER@$SSH_HOST" \
+            "echo 'подключение ok'; docker --version"
+
+      # Код копируется, а .env остаётся серверным: он в .gitignore и не перезаписывается
+      - name: Копирование проекта
+        env:
+          SSH_HOST: ${{ secrets.SSH_HOST }}
+          SSH_USER: ${{ secrets.SSH_USER }}
+          SSH_PORT: ${{ secrets.SSH_PORT || '22' }}
+        run: |
+          rsync -az --delete \
+            --exclude '.git' \
+            --exclude '.env' \
+            --exclude '.idea' \
+            --exclude 'node_modules' \
+            --exclude 'target' \
+            --exclude 'dist' \
+            -e "ssh -i ~/.ssh/deploy_key -p $SSH_PORT -o BatchMode=yes" \
+            ./ "$SSH_USER@$SSH_HOST:$DEPLOY_PATH/"
+
+      - name: Пересборка и запуск
+        env:
+          SSH_HOST: ${{ secrets.SSH_HOST }}
+          SSH_USER: ${{ secrets.SSH_USER }}
+          SSH_PORT: ${{ secrets.SSH_PORT || '22' }}
+        run: |
+          ssh -i ~/.ssh/deploy_key -p "$SSH_PORT" -o BatchMode=yes "$SSH_USER@$SSH_HOST" "
+            set -euo pipefail
+            cd $DEPLOY_PATH
+            if [ ! -f .env ]; then
+              echo 'Нет .env на сервере: скопируйте .env.example и задайте APP_ORIGIN, KEYCLOAK_URL, FRONTEND_PORT'
+              exit 1
+            fi
+            docker compose up -d --build --remove-orphans
+            # На диске сервера мало места: кеш сборки после деплоя не нужен
+            docker image prune -f >/dev/null
+            docker builder prune -af >/dev/null
+            docker compose ps
+          "
+
+      - name: Проверка, что стенд отвечает
+        env:
+          SSH_HOST: ${{ secrets.SSH_HOST }}
+          SSH_USER: ${{ secrets.SSH_USER }}
+          SSH_PORT: ${{ secrets.SSH_PORT || '22' }}
+        run: |
+          ssh -i ~/.ssh/deploy_key -p "$SSH_PORT" -o BatchMode=yes "$SSH_USER@$SSH_HOST" "
+            set -uo pipefail
+            cd $DEPLOY_PATH
+            for i in \$(seq 1 30); do
+              code=\$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1/)
+              if [ \"\$code\" = '200' ]; then echo 'стенд отвечает: 200'; exit 0; fi
+              sleep 2
+            done
+            echo 'Стенд не ответил, последние логи:'
+            docker compose ps
+            docker compose logs --tail=40 frontend backend
+            exit 1
+          "
+
+      - name: Удаление ключа
+        if: always()
+        run: rm -f ~/.ssh/deploy_key
