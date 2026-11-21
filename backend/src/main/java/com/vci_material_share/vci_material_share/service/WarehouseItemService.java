@@ -32,14 +32,14 @@ public class WarehouseItemService {
 
     private static final String NO_ACCESS_MESSAGE = "Нет доступа";
 
-    public WarehouseItemResponseDto getSingleWarehouseItem(String itemId, String organizationId, String keycloakId)
-    {
-        SiteContextDto context = resolveContext(organizationId, keycloakId);
-        requireNotAdmin(context.getUser());
+    // public WarehouseItemResponseDto getSingleWarehouseItem(String itemId, String organizationId, String keycloakId)
+    // {
+    //     SiteContextDto context = resolveContext(organizationId, keycloakId);
+    //     requireNotAdmin(context.getUser());
 
-        WarehousItem item = findWarehouseItem(itemId);
-        //а теперь в dto это надо, ща
-    }
+    //     WarehousItem item = findWarehouseItem(itemId);
+    //     //а теперь в dto это надо, ща
+    // }
 
     private SiteContextDto resolveContext(String organizationId, String keycloakId) {
 

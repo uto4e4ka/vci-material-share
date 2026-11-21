@@ -42,11 +42,11 @@ public class WarehouseItemController {
         return warehouseItemService.getSingleWarehouseItem(itemId, organizationId, requireKeycloakId(jwt));
     }
 
-    private List<WarehouseItemResponseDto> GetWarehouseItems(
-            @RequestHeader(value = ORGANIZATION_CONTEXT_HEADER, required = false) String organizationId,
-            @AuthenticationPrincipal Jwt jwt)
-    {
+    // private List<WarehouseItemResponseDto> GetWarehouseItems(
+    //         @RequestHeader(value = ORGANIZATION_CONTEXT_HEADER, required = false) String organizationId,
+    //         @AuthenticationPrincipal Jwt jwt)
+    // {
 
-    }
+    // }
 
 }
