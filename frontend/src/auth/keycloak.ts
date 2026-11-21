@@ -1,8 +1,6 @@
 // Адреса Keycloak для входа и регистрации (Authorization Code Flow).
 // Код из Keycloak приходит на /callback, а обменивает его на токены бэкенд.
 
-import { createAuthState } from './authState';
-
 const KEYCLOAK_URL = import.meta.env.VITE_KEYCLOAK_URL ?? 'http://localhost:8081';
 const KEYCLOAK_REALM = import.meta.env.VITE_KEYCLOAK_REALM ?? 'material-share';
 const KEYCLOAK_CLIENT_ID = import.meta.env.VITE_KEYCLOAK_CLIENT_ID ?? 'spring-backend';
@@ -13,7 +11,7 @@ export const callbackUrl = () => `${window.location.origin}/callback`;
 
 // state защищает от подмены ответа Keycloak: сверяем его на /callback
 export function redirectToKeycloak(mode: 'login' | 'register') {
-  const state = createAuthState();
+  const state = crypto.randomUUID();
   sessionStorage.setItem(STATE_KEY, state);
 
   const endpoint = mode === 'register' ? 'registrations' : 'auth';

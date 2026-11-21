@@ -1,6 +1,3 @@
-# Всё, что различается между локальным запуском и стендом, задаётся через .env
-# (полный список с пояснениями — в .env.example). Значения по умолчанию —
-# локальные, поэтому без .env всё запускается как раньше.
 services:
   postgres:
     image: postgis/postgis:17-3.5
@@ -8,23 +5,20 @@ services:
     restart: unless-stopped
 
     environment:
-      POSTGRES_DB: ${POSTGRES_DB:-app}
-      POSTGRES_USER: ${POSTGRES_USER:-postgres}
-      # Пароль применяется при первом создании тома; на существующем стенде
-      # меняется через ALTER USER (см. README/инструкцию по деплою)
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+      POSTGRES_DB: app
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
 
     ports:
       # Порт на хосте можно сменить, если 5432 занят локальным PostgreSQL: POSTGRES_PORT=5433
-      # Слушаем только localhost: на публичном сервере база не должна быть доступна извне
-      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
+      - "${POSTGRES_PORT:-5432}:5432"
 
     volumes:
       - postgres_data:/var/lib/postgresql/data
       - ./resources/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
 
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-postgres} -d ${POSTGRES_DB:-app}"]
+      test: ["CMD-SHELL", "pg_isready -U postgres -d app"]
       interval: 5s
       timeout: 5s
       retries: 20
@@ -35,13 +29,12 @@ services:
       restart: unless-stopped
       command: start-dev --import-realm
       environment:
-        # Действует только при первом старте (пока нет тома keycloak_data)
-        KC_BOOTSTRAP_ADMIN_USERNAME: ${KEYCLOAK_ADMIN_USER:-admin}
-        KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:-admin}
+        KC_BOOTSTRAP_ADMIN_USERNAME: admin
+        KC_BOOTSTRAP_ADMIN_PASSWORD: admin
         KC_HTTP_PORT: 8081
         # Внешний адрес, который видит браузер. От него зависит iss в токенах,
         # поэтому он одинаковый и для браузера, и для бэкенда внутри Docker-сети
-        KC_HOSTNAME: ${KEYCLOAK_URL:-http://localhost:8081}
+        KC_HOSTNAME: http://localhost:8081
         # Бэкенд ходит в Keycloak по внутреннему адресу http://keycloak:8081
         KC_HOSTNAME_BACKCHANNEL_DYNAMIC: "true"
         KC_HEALTH_ENABLED: "true"
@@ -64,29 +57,6 @@ services:
         retries: 30
         start_period: 20s
 
-  # Одноразовый шаг после импорта реалма: проставляет секреты клиентов
-  # и redirect URI из .env (в resources/realm-export.json лежит заглушка).
-  keycloak-init:
-    image: quay.io/keycloak/keycloak:26.0
-    container_name: keycloak-init
-    restart: "no"
-    depends_on:
-      keycloak:
-        condition: service_healthy
-    entrypoint: ["/bin/bash", "/opt/init/sync-realm.sh"]
-    environment:
-      KEYCLOAK_INTERNAL_URL: http://keycloak:8081
-      KEYCLOAK_REALM: ${KEYCLOAK_REALM:-material-share}
-      KEYCLOAK_ADMIN_USER: ${KEYCLOAK_ADMIN_USER:-admin}
-      KEYCLOAK_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:-admin}
-      KEYCLOAK_CLIENT_ID: ${KEYCLOAK_CLIENT_ID:-spring-backend}
-      KEYCLOAK_CLIENT_SECRET: ${KEYCLOAK_CLIENT_SECRET:-local-dev-client-secret}
-      KEYCLOAK_ADMIN_CLIENT_ID: ${KEYCLOAK_ADMIN_CLIENT_ID:-spring-backend-admin}
-      KEYCLOAK_ADMIN_CLIENT_SECRET: ${KEYCLOAK_ADMIN_CLIENT_SECRET:-local-dev-admin-secret}
-      APP_ORIGIN: ${APP_ORIGIN:-http://localhost:3000}
-    volumes:
-      - ./keycloak/init:/opt/init:ro
-
   backend:
     build: ./backend
     container_name: backend
@@ -97,42 +67,28 @@ services:
       keycloak:
         condition: service_healthy
     environment:
-      DB_URL: jdbc:postgresql://postgres:5432/${POSTGRES_DB:-app}
-      DB_USERNAME: ${POSTGRES_USER:-postgres}
-      DB_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+      DB_URL: jdbc:postgresql://postgres:5432/app
+      DB_USERNAME: postgres
+      DB_PASSWORD: postgres
       # Запросы бэкенда к Keycloak (обмен кода, обновление токенов, выход) — по внутреннему адресу
       KEYCLOAK_SERVER_URL: http://keycloak:8081
-      KEYCLOAK_REALM: ${KEYCLOAK_REALM:-material-share}
-      KEYCLOAK_CLIENT_ID: ${KEYCLOAK_CLIENT_ID:-spring-backend}
-      KEYCLOAK_CLIENT_SECRET: ${KEYCLOAK_CLIENT_SECRET:-local-dev-client-secret}
-      KEYCLOAK_ADMIN_CLIENT_ID: ${KEYCLOAK_ADMIN_CLIENT_ID:-spring-backend-admin}
-      KEYCLOAK_ADMIN_CLIENT_SECRET: ${KEYCLOAK_ADMIN_CLIENT_SECRET:-local-dev-admin-secret}
       # iss в токенах — внешний адрес Keycloak, ключи подписи берём по внутреннему
-      KEYCLOAK_ISSUER_URI: ${KEYCLOAK_URL:-http://localhost:8081}/realms/${KEYCLOAK_REALM:-material-share}
-      SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_JWK_SET_URI: http://keycloak:8081/realms/${KEYCLOAK_REALM:-material-share}/protocol/openid-connect/certs
-      FRONTEND_ORIGIN: ${APP_ORIGIN:-http://localhost:3000}
-      FRONTEND_CALLBACK_URI: ${APP_ORIGIN:-http://localhost:3000}/callback
-      # Cookie с токенами: secure=true только когда стенд работает по HTTPS
-      AUTH_COOKIE_SECURE: ${AUTH_COOKIE_SECURE:-false}
-      AUTH_COOKIE_SAME_SITE: ${AUTH_COOKIE_SAME_SITE:-Lax}
-      AUTH_ACCESS_MAX_AGE: ${AUTH_ACCESS_MAX_AGE:-300}
-      AUTH_REFRESH_MAX_AGE: ${AUTH_REFRESH_MAX_AGE:-1800}
+      KEYCLOAK_ISSUER_URI: http://localhost:8081/realms/material-share
+      SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_JWK_SET_URI: http://keycloak:8081/realms/material-share/protocol/openid-connect/certs
+      FRONTEND_ORIGIN: http://localhost:3000
+      FRONTEND_CALLBACK_URI: http://localhost:3000/callback
     ports:
       - "8080:8080"
 
   frontend:
-    build:
-      context: ./frontend
-      args:
-        # Адрес Keycloak вшивается в бандл при сборке, поэтому нужен именно build arg
-        VITE_KEYCLOAK_URL: ${KEYCLOAK_URL:-http://localhost:8081}
+    build: ./frontend
     container_name: frontend
     restart: unless-stopped
     depends_on:
       - backend
     ports:
       # Порт 3000 должен совпадать с redirect_uri клиента spring-backend в Keycloak
-      - "${FRONTEND_PORT:-3000}:80"
+      - "3000:80"
 
     minio:
     image: minio/minio:latest

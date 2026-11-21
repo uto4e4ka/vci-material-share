@@ -33,10 +33,4 @@ build/
 
 ### VS Code ###
 .vscode/
-
-### Окружение ###
-# Реальный профиль стенда (адреса, пароли) — не коммитим
 .env
-.env.local
-.env.*.local
-!.env.example
