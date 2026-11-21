@@ -43,7 +43,7 @@ import com.vci_material_share.vci_material_share.repository.OrganizationMemberRe
 import com.vci_material_share.vci_material_share.repository.OrganizationRepository;
 import com.vci_material_share.vci_material_share.repository.SiteRepository;
 import com.vci_material_share.vci_material_share.repository.UserRepository;
-import com.vci_material_share.vci_material_share.repository.WarehouseItemRepository;
+import com.vci_material_share.vci_material_share.repository.WarehousItemRepository;
 
 @ExtendWith(MockitoExtension.class)
 class SiteServiceTest {
@@ -63,7 +63,7 @@ class SiteServiceTest {
     @Mock
     private UserRepository userRepository;
     @Mock
-    private WarehouseItemRepository warehousItemRepository;
+    private WarehousItemRepository warehousItemRepository;
     @Mock
     private OrganizationMemberRepository organizationMemberRepository;
     @Mock

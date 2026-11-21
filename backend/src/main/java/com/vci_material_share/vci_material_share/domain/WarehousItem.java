@@ -37,7 +37,6 @@ import lombok.Setter;
 @AllArgsConstructor
 @NoArgsConstructor
 public class WarehousItem {
-    //Warehouse написано с ошибкой - без e на конце. Пока рефакторить не стал
     @Id
     @GeneratedValue(strategy = GenerationType.UUID)
     private UUID id;
