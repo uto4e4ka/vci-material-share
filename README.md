@@ -16,8 +16,21 @@ docker compose up -d --build
 | API бэкенда | http://localhost:8080/api/v1 (с фронтенда — через `/api`) |
 | Keycloak, админка | http://localhost:8081/admin — `admin` / `admin`, realm `material-share` |
 | Postgres | `localhost:5432`, база `app`, `postgres` / `postgres` |
+| MinIO, консоль | http://localhost:9001 — `minioadmin` / `minioadmin123` |
+| MinIO, S3 API | http://localhost:9000, бакет `product-images` (публичное чтение) |
 
 Регистрация нового пользователя — кнопка «Зарегистрироваться» на стартовой странице.
+
+### MinIO
+
+Бакет `product-images` создаётся автоматически сервисом `minio-init` при каждом `up`,
+объекты в нём доступны анонимно на чтение:
+`http://localhost:9000/product-images/<имя-файла>`.
+
+Логин/пароль и имя бакета задаются в `.env` (`MINIO_ACCESS_KEY`, `MINIO_SECRET_KEY`,
+`MINIO_BUCKET_NAME`). Официальные образы `minio/minio` удалены с Docker Hub, а
+`quay.io/minio/minio` требует `docker login`, поэтому в compose используется
+закреплённое зеркало `ghcr.io/coollabsio/minio` того же релиза.
 
 ### Если порт 5432 занят
 
@@ -42,15 +55,28 @@ Realm Keycloak импортируется из `resources/realm-export.json` т�
 
 ## Локальная разработка
 
-Можно поднять в Docker только инфраструктуру, а бэкенд и фронтенд запускать локально:
+Поднимаем в Docker только инфраструктуру (Postgres, Keycloak, MinIO), а бэкенд и
+фронтенд запускаем локально:
 
 ```bash
-docker compose up -d postgres keycloak
+docker compose -f docker-compose.dev.yaml up -d
 ```
+
+Файл `docker-compose.dev.yaml` не содержит `backend` и `frontend` и наследует
+остальные сервисы из `docker-compose.yaml` через `extends`, так что образы,
+healthcheck'и и тома не расходятся. Проект и тома те же, что у основного файла:
+данные между запусками общие.
 
 ```bash
 cd backend && mvn spring-boot:run
 ```
+
+Из IDE: рабочая директория — `backend/` (или корень репозитория), Run/Debug как
+обычно. Бэкенд сам читает `.env` из корня репозитория (`spring.config.import`
+в `application.yaml`). Формат — как у properties: без `export`, кавычек и
+комментариев в строке значения; переменные окружения при этом имеют приоритет
+над файлом. Значений по умолчанию в `application.yaml` нет: все переменные
+обязательны, полный список — в `.env.example`.
 
 ```bash
 cd frontend && npm ci && npm run dev

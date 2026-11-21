@@ -2,7 +2,7 @@ name: Deploy
 
 # Выкладка на сервер при пуше в main.
 # Секреты репозитория (Settings → Secrets and variables → Actions):
-#   SSH_HOST          — адрес сервера, например 176.109.103.130
+#   SSH_HOST          — адрес сервера (домен или IP)
 #   SSH_USER          — пользователь для входа (должен быть в группе docker)
 #   SSH_PRIVATE_KEY   — приватный ключ в формате OpenSSH (-----BEGIN OPENSSH PRIVATE KEY-----)
 #   SSH_PORT          — порт SSH, необязательно (по умолчанию 22)

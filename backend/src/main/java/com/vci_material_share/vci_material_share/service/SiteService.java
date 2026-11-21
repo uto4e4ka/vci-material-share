@@ -5,8 +5,7 @@ import java.util.List;
 import java.util.UUID;
 
 import com.vci_material_share.vci_material_share.dto.site.*;
-import com.vci_material_share.vci_material_share.input_enums.SiteSortRequested;
-import com.vci_material_share.vci_material_share.input_enums.SiteStatusRequested;
+
 import org.locationtech.jts.geom.Coordinate;
 import org.locationtech.jts.geom.GeometryFactory;
 import org.locationtech.jts.geom.Point;
@@ -15,6 +14,8 @@ import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.vci_material_share.vci_material_share.ResponseEnums.SiteSortRequested;
+import com.vci_material_share.vci_material_share.ResponseEnums.SiteStatusRequested;
 import com.vci_material_share.vci_material_share.common.exception.BusinessException;
 import com.vci_material_share.vci_material_share.common.exception.ConflictException;
 import com.vci_material_share.vci_material_share.common.exception.NotFoundException;

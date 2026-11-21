@@ -1,0 +1,47 @@
+# Инфраструктура для локальной разработки: без backend и frontend.
+# Бэкенд запускается из IDE (Run/Debug), фронтенд — `npm run dev`.
+#
+# Сервисы наследуются из docker-compose.yaml через extends, поэтому образы,
+# healthcheck'и и тома не расходятся с основным файлом. Имя проекта и тома те же,
+# так что данные общие: переключение между файлами ничего не пересоздаёт.
+#
+#   docker compose -f docker-compose.dev.yaml up -d
+#   docker compose -f docker-compose.dev.yaml down
+#
+# На хосте будут доступны:
+#   Postgres  localhost:5432  app / postgres / postgres
+#   Keycloak  localhost:8081  admin / admin, realm material-share
+#   MinIO     localhost:9000 (S3 API), localhost:9001 (консоль) — minioadmin / minioadmin123
+
+services:
+  postgres:
+    extends:
+      file: docker-compose.yaml
+      service: postgres
+
+  keycloak:
+    extends:
+      file: docker-compose.yaml
+      service: keycloak
+
+  # Одноразовый шаг: проставляет redirect URI и секреты клиентов из .env
+  keycloak-init:
+    extends:
+      file: docker-compose.yaml
+      service: keycloak-init
+
+  minio:
+    extends:
+      file: docker-compose.yaml
+      service: minio
+
+  # Одноразовый шаг: создаёт бакет product-images и делает его публичным
+  minio-init:
+    extends:
+      file: docker-compose.yaml
+      service: minio-init
+
+volumes:
+  postgres_data:
+  keycloak_data:
+  minio_data:
