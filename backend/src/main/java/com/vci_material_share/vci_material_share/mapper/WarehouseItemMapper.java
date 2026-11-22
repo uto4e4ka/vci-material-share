@@ -2,12 +2,41 @@ package com.vci_material_share.vci_material_share.mapper;
 
 import java.util.List;
 
+import com.vci_material_share.vci_material_share.domain.Category;
+import com.vci_material_share.vci_material_share.domain.Site;
 import com.vci_material_share.vci_material_share.domain.WarehousItem;
 import com.vci_material_share.vci_material_share.domain.WarehouseItemPhoto;
+import com.vci_material_share.vci_material_share.domain.enum_custom.ItemCondition;
+import com.vci_material_share.vci_material_share.domain.enum_custom.Unit;
 import com.vci_material_share.vci_material_share.dto.warehouse.WarehouseItemPhotoDto;
+import com.vci_material_share.vci_material_share.dto.warehouse.WarehouseItemRequestDto;
 import com.vci_material_share.vci_material_share.dto.warehouse.WarehouseItemResponseDto;
 
 public class WarehouseItemMapper {
+    public static WarehousItem mapToEntity(
+        WarehouseItemRequestDto dto,
+        Category category,
+        Site site
+    ){
+        return WarehousItem.builder()
+            .category(category)
+            .title(dto.getTitle())
+            .description(dto.getDescription())
+            .condition(ItemCondition.fromString(dto.getCondition()))
+            .quantity(dto.getQuantity())
+            .unit(Unit.fromString(dto.getUnit()))
+            .lengthCm(dto.getLengthCm())
+            .widthCm(dto.getWidthCm())
+            .heightCm(dto.getHeightCm())
+            .weightPerUnitKg(dto.getWeightPerUnitKg())
+            .volumePerUnitM3(dto.getVolumePerUnitM3())
+            .site(site)
+            .storageConditions(dto.getStorageConditions())
+            .loadingRequired(dto.isLoadingRequired())
+            .unloadingRequired(dto.isUnloadingRequired())
+            .build();
+    }
+
     public static WarehouseItemResponseDto mapToDto(WarehousItem warehousItem, List<WarehouseItemPhoto> photos) {
         return WarehouseItemResponseDto.builder()
                 .id(warehousItem.getId().toString())

@@ -1,8 +1,12 @@
 package com.vci_material_share.vci_material_share.domain.enum_custom;
 
+import com.vci_material_share.vci_material_share.common.exception.InvalidEnumValueException;
+
 import jakarta.persistence.EnumeratedValue;
 import lombok.AllArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 
+@Slf4j
 @AllArgsConstructor
 public enum Unit {
     KG("kg"),
@@ -16,4 +20,13 @@ public enum Unit {
 
     @EnumeratedValue
     private final String databaseValue;
+
+    public static Unit fromString(String value){
+        try{
+            return valueOf(value);
+        } catch (IllegalArgumentException | NullPointerException e){
+            log.warn("Invalid unit enum name: " + value);
+            throw new InvalidEnumValueException(Unit.class.getSimpleName(), value);
+        }
+    }
 }

@@ -1,11 +1,14 @@
 package com.vci_material_share.vci_material_share.controller;
 
+import com.vci_material_share.vci_material_share.dto.warehouse.WarehouseItemRequestDto;
 import com.vci_material_share.vci_material_share.dto.warehouse.WarehouseItemResponseDto;
 import com.vci_material_share.vci_material_share.secure.UserAccessValidator;
 import com.vci_material_share.vci_material_share.service.WarehouseItemService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -39,4 +42,12 @@ public class WarehouseItemController {
 
     // }
 
+    @PostMapping
+    public WarehouseItemResponseDto createWarehouseItem(
+        @RequestHeader(value =  ORGANIZATION_CONTEXT_HEADER, required = false) String orgId,
+        @AuthenticationPrincipal Jwt jwt,
+        @RequestBody WarehouseItemRequestDto warehouseItemRequestDto
+    ){
+            return warehouseItemService.createNewWarehouseItem(warehouseItemRequestDto, userAccessValidator.requireKeycloakId(jwt), orgId);
+    }
 }
