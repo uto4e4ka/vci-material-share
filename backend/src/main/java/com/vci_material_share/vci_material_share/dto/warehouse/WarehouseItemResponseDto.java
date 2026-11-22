@@ -1,6 +1,7 @@
 package com.vci_material_share.vci_material_share.dto.warehouse;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
+import com.vci_material_share.vci_material_share.Enum.ResponseEnum.UiStatus;
 import com.vci_material_share.vci_material_share.domain.enum_custom.Unit;
 import lombok.AllArgsConstructor;
 import lombok.Builder;

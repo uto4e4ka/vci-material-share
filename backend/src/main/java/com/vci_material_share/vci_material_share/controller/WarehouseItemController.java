@@ -10,13 +10,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
-import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.RequestHeader;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestParam;
-import org.springframework.web.bind.annotation.ResponseStatus;
-import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
 
@@ -30,23 +24,28 @@ public class WarehouseItemController {
     private final WarehouseItemService warehouseItemService;
     private final UserAccessValidator userAccessValidator;
 
-    // private WarehouseItemResponseDto GetSingleWarehouseItem(
-    // @RequestParam String itemId,
-    // @RequestHeader(value = ORGANIZATION_CONTEXT_HEADER, required = false) String
-    // organizationId,
-    // @AuthenticationPrincipal Jwt jwt)
-    // {
-    // return warehouseItemService.getSingleWarehouseItem(itemId, organizationId,
-    // userAccessValidator.requireKeycloakId(jwt));
-    // }
+    @GetMapping
+     private WarehouseItemResponseDto GetSingleWarehouseItem(
+            @RequestParam String itemId,
+            @RequestHeader(value = ORGANIZATION_CONTEXT_HEADER, required = false) String organizationId,
+            @AuthenticationPrincipal Jwt jwt)
+     {
+        return warehouseItemService.getSingleWarehouseItem(
+                itemId,
+                organizationId,
+                userAccessValidator.requireKeycloakId(jwt));
+     }
 
-    // private List<WarehouseItemResponseDto> GetWarehouseItems(
-    // @RequestHeader(value = ORGANIZATION_CONTEXT_HEADER, required = false) String
-    // organizationId,
-    // @AuthenticationPrincipal Jwt jwt)
-    // {
-
-    // }
+    @GetMapping
+     private List<WarehouseItemResponseDto> GetWarehouseItems(
+            @RequestHeader(value = ORGANIZATION_CONTEXT_HEADER, required = false) String
+            organizationId,
+            @AuthenticationPrincipal Jwt jwt)
+     {
+         return warehouseItemService.getWarehouseItems(
+                 organizationId,
+                 userAccessValidator.requireKeycloakId(jwt));
+     }
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)

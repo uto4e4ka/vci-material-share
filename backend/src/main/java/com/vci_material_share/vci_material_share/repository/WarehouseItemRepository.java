@@ -56,4 +56,7 @@ public interface WarehouseItemRepository extends JpaRepository<WarehousItem, UUI
     boolean existsByWarehouseItemAndDealStatuses(
             @Param("warehouseItemId") UUID warehouseItemId,
             @Param("statuses") Collection<DealStatus> statuses);
+
+    List<WarehousItem> findAllByOwnerOrganizationId(UUID organizationId);
+    List<WarehousItem> findAllByOwnerUserId(UUID organizationId);
 }
