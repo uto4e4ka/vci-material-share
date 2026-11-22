@@ -16,6 +16,8 @@ import com.vci_material_share.vci_material_share.secure.UserAccessValidator;
 import io.minio.BucketExistsArgs;
 import io.minio.MinioClient;
 import io.minio.PutObjectArgs;
+import io.minio.StatObjectArgs;
+import io.minio.errors.ErrorResponseException;
 import jakarta.annotation.PostConstruct;
 
 import com.vci_material_share.vci_material_share.common.exception.InvalidFileTypeException;
@@ -97,5 +99,28 @@ public class WarehousePhotoService {
         }
 
         return new WarehousePhotoResponseDto(minioUrlBuilder.buildPublicUrl(objectName));
+    }
+
+    public boolean fileExists(String url) {
+        String objectName = url.substring(url.indexOf("/" + bucketName + "/") + bucketName.length() + 2);
+        try {
+            minioClient.statObject(
+                StatObjectArgs.builder()
+                    .bucket(bucketName)
+                    .object(objectName)
+                    .build()
+            );
+            return true; // Успешный вызов означает существование файла
+        } catch (ErrorResponseException e) {
+            // NoSuchKey означает, что файл не существует
+            if ("NoSuchKey".equals(e.errorResponse().code())) {
+                return false;
+            }
+            // Другие ошибки (например, отсутствие прав, отсутствие бакета и т.д.) следует выбрасывать
+            throw new RuntimeException("Ошибка проверки файла: " + e.getMessage(), e);
+        } catch (Exception e) {
+            // Сетевые исключения и т.д.
+            throw new RuntimeException("Ошибка вызова сервиса MinIO: " + e.getMessage(), e);
+        }
     }
 }

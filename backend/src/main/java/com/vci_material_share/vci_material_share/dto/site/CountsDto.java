@@ -1,6 +1,5 @@
 package com.vci_material_share.vci_material_share.dto.site;
 
-import com.fasterxml.jackson.annotation.JsonProperty;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;

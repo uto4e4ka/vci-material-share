@@ -1,7 +1,7 @@
 package com.vci_material_share.vci_material_share.controller;
 
-import com.vci_material_share.vci_material_share.ResponseEnums.SiteSortRequested;
-import com.vci_material_share.vci_material_share.ResponseEnums.SiteStatusRequested;
+import com.vci_material_share.vci_material_share.Enum.RequestEnum.SiteSortRequested;
+import com.vci_material_share.vci_material_share.Enum.RequestEnum.SiteStatusRequested;
 import com.vci_material_share.vci_material_share.dto.site.*;
 import com.vci_material_share.vci_material_share.secure.UserAccessValidator;
 

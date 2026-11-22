@@ -1,4 +1,4 @@
-package com.vci_material_share.vci_material_share.ResponseEnums;
+package com.vci_material_share.vci_material_share.Enum.RequestEnum;
 
 import jakarta.persistence.EnumeratedValue;
 import lombok.AllArgsConstructor;
