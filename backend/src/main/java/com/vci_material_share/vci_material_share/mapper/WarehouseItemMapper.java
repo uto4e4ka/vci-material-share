@@ -43,8 +43,8 @@ public class WarehouseItemMapper {
                 .volumePerUnitM3(dto.getVolumePerUnitM3())
                 .site(site)
                 .storageConditions(dto.getStorageConditions())
-                .loadingRequired(dto.isLoadingRequired())
-                .unloadingRequired(dto.isUnloadingRequired())
+                .loadingRequired(Boolean.TRUE.equals(dto.getLoadingRequired()))
+                .unloadingRequired(Boolean.TRUE.equals(dto.getUnloadingRequired()))
                 .build();
     }
 

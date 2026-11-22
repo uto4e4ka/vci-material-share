@@ -72,11 +72,11 @@ public class WarehouseItemRequestDto {
 
     @Builder.Default
     @JsonProperty("loading_required")
-    private boolean loadingRequired = false;
+    private Boolean loadingRequired = false;
 
     @Builder.Default
     @JsonProperty("unloading_required")
-    private boolean unloadingRequired = false;
+    private Boolean unloadingRequired = false;
 
     @Valid
     @NotNull(message = "photos обязателен для заполнения")
