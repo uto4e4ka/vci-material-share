@@ -20,9 +20,9 @@ import lombok.NoArgsConstructor;
 @NoArgsConstructor
 public class WarehouseItemRequestDto {
 
-    @NotBlank(message = "category_id обязателен для заполнения")
+    @NotNull(message = "category_id обязателен для заполнения")
     @JsonProperty("category_id")
-    private String categoryId;
+    private Integer categoryId;
 
     @NotBlank(message = "title не может быть пустым")
     private String title;

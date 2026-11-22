@@ -24,5 +24,5 @@ public class WarehouseItemPhotoRequestDto {
     @JsonProperty("sort_order")
     @Min(value = 0, message = "sort_order должен быть от 0 до 4")
     @Max(value = 4, message = "sort_order должен быть от 0 до 4")
-    private Integer sortOrder;
+    private Short sortOrder;
 }
