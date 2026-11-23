@@ -58,6 +58,8 @@ class RegistrationServiceTest {
         // Assert
         assertNotNull(result);
         assertEquals(email, result.getEmail());
+        assertEquals(savedUser.getId().toString(), result.getId());
+        assertEquals(savedUser.getCreatedAt().toString(), result.getCreatedAt());
         verify(userRepository, times(1)).saveAndFlush(any(User.class));
     }
 
