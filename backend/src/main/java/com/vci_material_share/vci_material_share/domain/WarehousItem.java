@@ -37,6 +37,7 @@ import lombok.Setter;
 @AllArgsConstructor
 @NoArgsConstructor
 public class WarehousItem {
+    //Warehouse написано с ошибкой - без e на конце. Пока рефакторить не стал
     @Id
     @GeneratedValue(strategy = GenerationType.UUID)
     private UUID id;
@@ -111,6 +112,7 @@ public class WarehousItem {
     @Column(name = "created_at", insertable = false, updatable = false)
     private OffsetDateTime createdAt;
 
+    @Generated(event = EventType.INSERT)
     @Column(name = "updated_at", insertable = false, updatable = false)
     private OffsetDateTime updatedAt;
 }

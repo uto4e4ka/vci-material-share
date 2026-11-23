@@ -71,14 +71,17 @@ public class AuthController {
     @ResponseStatus(HttpStatus.CREATED)
     public UserDto register(@Valid @RequestBody RegisterRequest request, @AuthenticationPrincipal Jwt jwt) {
         if (jwt == null) {
+            log.warn("Registration rejected: JWT is missing");
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Отсутствует токен");
         }
         String keycloakId = jwt.getSubject();
         if (keycloakId == null || keycloakId.isBlank()) {
+            log.warn("Registration rejected: JWT does not contain a subject");
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Токен не содержит sub");
         }
         String email = jwt.getClaimAsString("email");
         if (email == null || email.isBlank()) {
+            log.warn("Registration rejected: JWT does not contain an email claim (keycloakId='{}')", keycloakId);
             throw new ValidationException("Токен не содержит email — проверьте scope в Keycloak");
         }
         return registrationService.register(request, keycloakId, email);
@@ -87,6 +90,7 @@ public class AuthController {
     @GetMapping("/me")
     public MeResponse me(@AuthenticationPrincipal Jwt jwt) {
         if (jwt == null || jwt.getSubject() == null) {
+            log.warn("Current user request rejected: JWT is missing or has no subject");
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Не авторизован");
         }
         var user = registrationService.findByKeycloakId(jwt.getSubject());
@@ -150,11 +154,13 @@ public class AuthController {
                     new ParameterizedTypeReference<>() {
                     });
         } catch (Exception ex) {
+            log.error("Failed to exchange authorization code for tokens at '{}'", tokenUri, ex);
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Не удалось обменять code на токены", ex);
         }
 
         Map<String, Object> body = resp.getBody();
         if (resp.getStatusCode().isError() || body == null || body.get("access_token") == null) {
+            log.warn("Keycloak token response does not contain access_token (status={})", resp.getStatusCode());
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Keycloak не вернул access_token");
         }
 

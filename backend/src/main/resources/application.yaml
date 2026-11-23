@@ -2,10 +2,19 @@ spring:
   application:
     name: vci-material-share
 
+  # Все значения приходят из окружения: локально — из .env в корне репозитория
+  # (`cd backend && mvn spring-boot:run`), в Docker — из docker-compose.
+  # Значений по умолчанию здесь нет, поэтому недостающая переменная = ошибка старта.
+  # Формат .env читается как properties: без export, кавычек и inline-комментариев.
+  config:
+    import:
+      - optional:file:../.env[.properties]
+      - optional:file:.env[.properties]
+
   datasource:
-    url: ${DB_URL:jdbc:postgresql://localhost:5432/app}
-    username: ${DB_USERNAME:postgres}
-    password: ${DB_PASSWORD:postgres}
+    url: ${DB_URL}
+    username: ${DB_USERNAME}
+    password: ${DB_PASSWORD}
 
   jpa:
     database: postgresql
@@ -24,22 +33,37 @@ spring:
     oauth2:
       resourceserver:
         jwt:
-          issuer-uri: ${KEYCLOAK_ISSUER_URI:http://localhost:8081/realms/material-share}
+          issuer-uri: ${KEYCLOAK_ISSUER_URI}
+  
+  servlet:
+    multipart:
+      max-file-size: 10MB
+      max-request-size: 10MB
+
 app:
   frontend:
-    origin: ${FRONTEND_ORIGIN:http://localhost:3000}
-    callback-uri: ${FRONTEND_CALLBACK_URI:http://localhost:3000/callback}
+    origin: ${FRONTEND_ORIGIN}
+    callback-uri: ${FRONTEND_CALLBACK_URI}
   cookie:
-    secure: ${AUTH_COOKIE_SECURE:false}      # в prod: true
-    same-site: ${AUTH_COOKIE_SAME_SITE:Lax}  # Lax | Strict | None
-    access-max-age: ${AUTH_ACCESS_MAX_AGE:300}
-    refresh-max-age: ${AUTH_REFRESH_MAX_AGE:1800}
+    secure: ${AUTH_COOKIE_SECURE}      # в prod: true
+    same-site: ${AUTH_COOKIE_SAME_SITE}  # Lax | Strict | None
+    access-max-age: ${AUTH_ACCESS_MAX_AGE}
+    refresh-max-age: ${AUTH_REFRESH_MAX_AGE}
 
 keycloak:
-  server-url: ${KEYCLOAK_SERVER_URL:http://localhost:8081}
-  realm: ${KEYCLOAK_REALM:material-share}
-  admin-client-id: ${KEYCLOAK_ADMIN_CLIENT_ID:spring-backend-admin}
-  admin-client-secret: ${KEYCLOAK_ADMIN_CLIENT_SECRET:OiFR2hKyV1gz8681B0Q20Kyi5Y3TxuMY}
-  client-id: ${KEYCLOAK_CLIENT_ID:spring-backend}
-  client-secret: ${KEYCLOAK_CLIENT_SECRET:OiFR2hKyV1gz8681B0Q20Kyi5Y3TxuMY}
-  token-uri: ${KEYCLOAK_SERVER_URL:http://localhost:8081}/realms/${keycloak.realm}/protocol/openid-connect/token
+  server-url: ${KEYCLOAK_SERVER_URL}
+  realm: ${KEYCLOAK_REALM}
+  admin-client-id: ${KEYCLOAK_ADMIN_CLIENT_ID}
+  admin-client-secret: ${KEYCLOAK_ADMIN_CLIENT_SECRET}
+  client-id: ${KEYCLOAK_CLIENT_ID}
+  client-secret: ${KEYCLOAK_CLIENT_SECRET}
+  token-uri: ${KEYCLOAK_SERVER_URL}/realms/${keycloak.realm}/protocol/openid-connect/token
+
+minio:
+  # В Docker endpoint подменяется на http://minio:9000 из docker-compose
+  endpoint: ${MINIO_ENDPOINT}
+  access-key: ${MINIO_ACCESS_KEY}
+  secret-key: ${MINIO_SECRET_KEY}
+  bucket: ${MINIO_BUCKET_NAME}
+  # Адрес для браузера: на стенде — внешний, не localhost
+  public-url: ${MINIO_PUBLIC_URL}

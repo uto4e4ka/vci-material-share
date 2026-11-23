@@ -29,16 +29,25 @@ import org.springframework.web.server.ResponseStatusException;
 import com.vci_material_share.vci_material_share.dto.site.SiteRequestDto;
 import com.vci_material_share.vci_material_share.dto.site.SiteResponseDto;
 import com.vci_material_share.vci_material_share.dto.site.UpdateSiteRequestDto;
+import com.vci_material_share.vci_material_share.repository.OrganizationMemberRepository;
+import com.vci_material_share.vci_material_share.repository.OrganizationRepository;
+import com.vci_material_share.vci_material_share.repository.UserRepository;
+import com.vci_material_share.vci_material_share.secure.UserAccessValidator;
 import com.vci_material_share.vci_material_share.service.SiteService;
 
 class SiteControllerTest {
     private SiteService siteService;
     private SiteController siteController;
+    private UserAccessValidator userAccessValidator;
 
     @BeforeEach
     void setUp() {
         siteService = mock(SiteService.class);
-        siteController = new SiteController(siteService);
+        userAccessValidator = new UserAccessValidator(
+                mock(UserRepository.class),
+                mock(OrganizationRepository.class),
+                mock(OrganizationMemberRepository.class));
+        siteController = new SiteController(siteService, userAccessValidator);
     }
 
     @Test
