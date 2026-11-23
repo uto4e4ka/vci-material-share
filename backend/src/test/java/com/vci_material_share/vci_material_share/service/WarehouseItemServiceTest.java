@@ -20,6 +20,8 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
+import com.vci_material_share.vci_material_share.domain.enum_custom.RequestStatus;
+import com.vci_material_share.vci_material_share.repository.*;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -43,13 +45,6 @@ import com.vci_material_share.vci_material_share.domain.enum_custom.Unit;
 import com.vci_material_share.vci_material_share.dto.warehouse.WarehouseItemPhotoRequestDto;
 import com.vci_material_share.vci_material_share.dto.warehouse.WarehouseItemRequestDto;
 import com.vci_material_share.vci_material_share.dto.warehouse.WarehouseItemResponseDto;
-import com.vci_material_share.vci_material_share.repository.CategoryRepository;
-import com.vci_material_share.vci_material_share.repository.OrganizationMemberRepository;
-import com.vci_material_share.vci_material_share.repository.OrganizationRepository;
-import com.vci_material_share.vci_material_share.repository.SiteRepository;
-import com.vci_material_share.vci_material_share.repository.UserRepository;
-import com.vci_material_share.vci_material_share.repository.WarehouseItemPhotoRepository;
-import com.vci_material_share.vci_material_share.repository.WarehouseItemRepository;
 import com.vci_material_share.vci_material_share.secure.UserAccessValidator;
 
 @ExtendWith(MockitoExtension.class)
@@ -84,6 +79,8 @@ class WarehouseItemServiceTest {
     private OrganizationRepository organizationRepository;
     @Mock
     private OrganizationMemberRepository organizationMemberRepository;
+    @Mock
+    private RequestItemRepository requestItemRepository;
 
     private WarehouseItemService warehouseItemService;
 
@@ -99,7 +96,8 @@ class WarehouseItemServiceTest {
                 userAccessValidator,
                 warehousePhotoService,
                 warehouseItemRepository,
-                warehouseItemPhotoRepository);
+                warehouseItemPhotoRepository,
+                requestItemRepository);
     }
 
     // --- successful creation -------------------------------------------------

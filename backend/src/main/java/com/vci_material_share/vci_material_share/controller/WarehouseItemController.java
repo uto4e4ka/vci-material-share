@@ -24,14 +24,14 @@ public class WarehouseItemController {
     private final WarehouseItemService warehouseItemService;
     private final UserAccessValidator userAccessValidator;
 
-    @GetMapping
+    @GetMapping("/{id}")
      private WarehouseItemResponseDto GetSingleWarehouseItem(
-            @RequestParam String itemId,
+            @PathVariable String id,
             @RequestHeader(value = ORGANIZATION_CONTEXT_HEADER, required = false) String organizationId,
             @AuthenticationPrincipal Jwt jwt)
      {
         return warehouseItemService.getSingleWarehouseItem(
-                itemId,
+                id,
                 organizationId,
                 userAccessValidator.requireKeycloakId(jwt));
      }
