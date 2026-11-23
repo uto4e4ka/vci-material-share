@@ -19,7 +19,7 @@ public class FileTypeChecker {
     public String getRealMimeType(MultipartFile file){
         try (InputStream inputStream = file.getInputStream()) {
             String res = TIKA.detect(inputStream);
-            return res.substring(res.indexOf('/') + 1).toLowerCase();
+            return res.substring(res.indexOf('/') + 1);
         } catch (IOException e) {
             log.error("Failed to detect MIME type for file '{}'", file.getOriginalFilename(), e);
             throw new InvalidFileTypeException();
