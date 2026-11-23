@@ -18,7 +18,7 @@ import com.vci_material_share.vci_material_share.service.WarehousePhotoService;
 import lombok.RequiredArgsConstructor;
 
 @RestController
-@RequestMapping("/api/v1/warehous/photos")
+@RequestMapping("/api/v1/warehouse/photos")
 @RequiredArgsConstructor
 public class WarehousePhotoController {
 
