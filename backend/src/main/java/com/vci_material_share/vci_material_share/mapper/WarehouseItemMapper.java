@@ -48,6 +48,8 @@ public class WarehouseItemMapper {
                 .build();
     }
 
+
+
     public static WarehouseItemResponseDto mapToDto(
             WarehousItem warehousItem,
             List<WarehouseItemPhoto> photos,
@@ -56,7 +58,7 @@ public class WarehouseItemMapper {
             boolean hasActiveDeals,
             boolean canEdit,
             boolean canDelete
-        ) {
+    ) {
         return WarehouseItemResponseDto.builder()
                 .id(warehousItem.getId().toString())
                 .ownerUserId(
@@ -71,8 +73,8 @@ public class WarehouseItemMapper {
                 .siteName(warehousItem.getSite().getName())
                 .siteIsActive(warehousItem.getSite().isActive())
                 .title(warehousItem.getTitle())
-                .description(warehousItem.getDescription()) // строка или null || вроде как null нормально парсится в
-                                                            // json?
+                .description(warehousItem.getDescription())
+                // json?
                 .condition(warehousItem.getCondition().toString())
                 .quantity(warehousItem.getQuantity())
                 .unit(warehousItem.getUnit())
@@ -81,21 +83,18 @@ public class WarehouseItemMapper {
                 .heightCm(warehousItem.getHeightCm())
                 .weightPerUnitKg(warehousItem.getWeightPerUnitKg())
                 .volumePerUnitM3(warehousItem.getVolumePerUnitM3())
-                .storageConditions(warehousItem.getStorageConditions()) // строка или null
+                .storageConditions(warehousItem.getStorageConditions())
                 .loadingRequired(warehousItem.isLoadingRequired())
                 .unloadingRequired(warehousItem.isUnloadingRequired())
                 .photos(photos.stream().map(photo -> WarehouseItemPhotoDto.builder()
                         .id(photo.getId().toString())
                         .url(photo.getUrl())
                         .sortOrder(photo.getSortOrder())
-                        .build()).toList()) // заглушка/плейсхолдер
+                        .build()).toList())
                 .deletedAt(warehousItem.getDeletedAt() != null ? warehousItem.getDeletedAt().toString() : null)
                 .createdAt(warehousItem.getCreatedAt().toString())
                 .updatedAt(warehousItem.getUpdatedAt().toString())
-                .uiStatus(uiStatus.name().toLowerCase()) // нет активной request_items по позиции — free; active sell
-                                                         // без
-                // deadline_at —
-                // in_lot; active sell с deadline_at — in_removal. kind = buy не учитывается.
+                .uiStatus(uiStatus.name().toLowerCase())
                 .uiStatusLabel(uiStatus.getUiStatusLable())
                 .hasActiveSell(hasActiveSell)
                 .hasActiveDeals(hasActiveDeals)
