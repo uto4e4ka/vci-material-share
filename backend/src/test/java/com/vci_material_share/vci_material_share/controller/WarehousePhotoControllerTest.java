@@ -34,7 +34,7 @@ class WarehousePhotoControllerTest {
 
     @Test
     void jsonContentTypeReturnsBadRequestInsteadOfServerError() throws Exception {
-        mockMvc.perform(post("/api/v1/warehous/photos")
+        mockMvc.perform(post("/api/v1/warehouse/photos")
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"file\":\"not-a-multipart-request\"}"))
                 .andExpect(status().isBadRequest())
@@ -45,7 +45,7 @@ class WarehousePhotoControllerTest {
 
     @Test
     void formUrlEncodedContentTypeReturnsBadRequest() throws Exception {
-        mockMvc.perform(post("/api/v1/warehous/photos")
+        mockMvc.perform(post("/api/v1/warehouse/photos")
                 .contentType(MediaType.APPLICATION_FORM_URLENCODED)
                 .param("file", "not-a-multipart-request"))
                 .andExpect(status().isBadRequest())
