@@ -106,8 +106,7 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(MaxUploadSizeExceededException.class)
     public ResponseEntity<ErrorResponse> handleMaxSizeException(MaxUploadSizeExceededException ex) {
-        // Возвращаем статус 413 и понятное сообщение
-        return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+        return ResponseEntity.status(HttpStatus.BAD_REQUEST)
                 .body(new ErrorResponse(
                         "FILE_SIZE_EXCEPTION",
                         "Ошибка: Размер файла превышает допустимый лимит (10 МБ)."));

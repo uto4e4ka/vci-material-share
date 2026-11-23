@@ -30,7 +30,7 @@ import lombok.extern.slf4j.Slf4j;
 @Service
 @RequiredArgsConstructor
 public class WarehousePhotoService {
-    private final Set<String> ALLOWED_TYPES = Set.of("JPG", "JPEG", "PNG", "WEPB");
+    private final Set<String> ALLOWED_TYPES = Set.of("JPG", "JPEG", "PNG", "WEBP");
 
     private final MinioClient minioClient;
     private final FileTypeChecker fileTypeChecker;
@@ -63,25 +63,29 @@ public class WarehousePhotoService {
     public WarehousePhotoResponseDto createPhoto(MultipartFile file, String keycloakId, String organizationId) {
         User user = userAccessValidator.requireActiveUser(keycloakId);
 
+        String objectName = "";
+        String originalFilename = file.getOriginalFilename();
+        String extension = originalFilename.substring(originalFilename.lastIndexOf(".")+1);
+        if(!ALLOWED_TYPES.contains(extension.toUpperCase())){
+            log.warn("Rejected file type '{}' for file '{}'", extension, file.getOriginalFilename());
+            throw new InvalidFileTypeException();
+        }
+
         String fileType = fileTypeChecker.getRealMimeType(file).toUpperCase();
-        if (ALLOWED_TYPES.contains(fileType)) {
+        if (!ALLOWED_TYPES.contains(fileType)) {
             log.warn("Rejected file type '{}' for file '{}'", fileType, file.getOriginalFilename());
-            throw new InvalidFileTypeException(fileType);
+            throw new InvalidFileTypeException();
         }
 
         userAccessValidator.requireNotAdmin(user);
         userAccessValidator.requireActiveUser(keycloakId);
         var context = userAccessValidator.resolveContext(organizationId, keycloakId);
 
-        String objectName = "";
-        String originalFilename = file.getOriginalFilename();
-        String extension = originalFilename.substring(originalFilename.lastIndexOf("."));
-
         if (context.getOrganization() != null) {
             objectName = "products/organization/" + context.getOrganization().getId() + "/" + UUID.randomUUID()
-                    + extension;
+                    + "." + extension;
         } else {
-            objectName = "products/user/" + context.getUser().getId() + "/" + UUID.randomUUID() + extension;
+            objectName = "products/user/" + context.getUser().getId() + "/" + UUID.randomUUID() + "." + extension;
         }
 
         try {
