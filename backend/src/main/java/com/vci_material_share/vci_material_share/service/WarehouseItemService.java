@@ -40,6 +40,9 @@ import lombok.extern.slf4j.Slf4j;
 public class WarehouseItemService {
 
     private static final String WAREHOUSE_ITEM_NOT_FOUND_MESSAGE = "Позиция склада не найдена";
+    private static final String UPDATE_WITH_DEALS_MESSAGE = "Нельзя изменить: по позиции есть активные сделки";
+    private static final String DELETE_WITH_DEALS_MESSAGE = "Нельзя удалить: по позиции есть активные сделки";
+    private static final String DELETE_WITH_ACTIVE_SELL_MESSAGE = "Сначала снимите лот или заявку на вывоз";
 
     private final SiteRepository siteRepository;
     private final DealRepository dealRepository;
@@ -52,6 +55,28 @@ public class WarehouseItemService {
     private final WarehouseItemPhotoRepository warehouseItemPhotoRepository;
 
     @Transactional
+    public WarehouseItemResponseDto softDelete(String itemId, String keycloakId, String organizationId) {
+        User user = userAccessValidator.requireActiveUser(keycloakId);
+        userAccessValidator.requireNotAdmin(user);
+        var context = userAccessValidator.resolveContext(organizationId, keycloakId);
+
+        // уже удалённая позиция отсекается здесь же: 404
+        WarehousItem item = findWarehouseItemInContext(itemId, context);
+        validateWarehouseDeals(item.getId(), DELETE_WITH_DEALS_MESSAGE);
+
+        if (warehouseItemRepository.hasActiveSell(item.getId())) {
+            throw new ConflictException(DELETE_WITH_ACTIVE_SELL_MESSAGE);
+        }
+
+        OffsetDateTime now = OffsetDateTime.now();
+        item.setDeletedAt(now);
+        item.setUpdatedAt(now);
+        warehouseItemRepository.flush();
+
+        return buildDtoWarehouseItem(item);
+    }
+
+    @Transactional
     public WarehouseItemResponseDto updateWarehouseItem(WarehouseItemUpdateRequestDto dto, String keycloakId,
             String orgId,
             String warehouseId) {
@@ -61,7 +86,7 @@ public class WarehouseItemService {
         var context = userAccessValidator.resolveContext(orgId, keycloakId);
 
         WarehousItem item = findWarehouseItemInContext(warehouseId, context);
-        validateWarehouseDeals(item.getId());
+        validateWarehouseDeals(item.getId(), UPDATE_WITH_DEALS_MESSAGE);
 
         // валидации до изменений: не полагаемся на откат транзакции
         Category category = dto.getCategoryId() != null ? validateCategory(dto.getCategoryId()) : null;
@@ -197,10 +222,11 @@ public class WarehouseItemService {
 
         List<WarehousItem> items;
 
-        if (context.getUser() != null) {
-            items = warehouseItemRepository.findAllByOwnerUserId(context.getUser().getId());
+        if (context.getOrganization() == null) {
+            items = warehouseItemRepository.findAllByOwnerUserIdAndDeletedAtIsNull(context.getUser().getId());
         } else {
-            items = warehouseItemRepository.findAllByOwnerOrganizationId(context.getOrganization().getId());
+            items = warehouseItemRepository.findAllByOwnerOrganizationIdAndDeletedAtIsNull(
+                    context.getOrganization().getId());
         }
 
         return items.stream().map(item -> buildDtoWarehouseItem(item)).toList();
@@ -213,6 +239,7 @@ public class WarehouseItemService {
 
         Boolean hasActiveSell = warehouseItemRepository.hasActiveSell(item.getId());
         Boolean hasActiveDeals = warehouseItemRepository.hasActiveDeals(item.getId());
+        boolean deleted = item.getDeletedAt() != null;
 
         return WarehouseItemMapper.mapToDto(
                 item,
@@ -220,8 +247,8 @@ public class WarehouseItemService {
                 hasActiveSell,
                 resolveStatus(requestItems),
                 hasActiveDeals,
-                !hasActiveDeals,
-                !hasActiveSell);
+                !hasActiveDeals && !deleted,
+                !hasActiveSell && !deleted);
     }
 
     public UiStatus resolveStatus(List<RequestItem> items) {
@@ -325,10 +352,10 @@ public class WarehouseItemService {
         return category;
     }
 
-    private void validateWarehouseDeals(UUID itemId) {
+    private void validateWarehouseDeals(UUID itemId, String message) {
         List<Deal> deals = dealRepository.findAllDealsByWarehouseIdAndDealStatus(itemId,
                 List.of(DealStatus.PROPOSED, DealStatus.REQUESTED, DealStatus.CONFIRMED));
         if (deals.size() > 0)
-            throw new ConflictException("Нельзя изменить: по позиции есть активные сделки");
+            throw new ConflictException(message);
     }
 }

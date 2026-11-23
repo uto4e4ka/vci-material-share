@@ -67,4 +67,13 @@ public class WarehouseItemController {
         return warehouseItemService.updateWarehouseItem(warehouseItemUpdateRequestDto,
                 userAccessValidator.requireKeycloakId(jwt), orgId, id);
     }
+
+    @DeleteMapping("/{id}")
+    public WarehouseItemResponseDto softDelete(
+        @PathVariable String id,
+        @RequestHeader(value = ORGANIZATION_CONTEXT_HEADER, required = false) String orgId,
+        @AuthenticationPrincipal Jwt jwt
+    ){
+        return warehouseItemService.softDelete(id, userAccessValidator.requireKeycloakId(jwt), orgId);
+    }
 }
