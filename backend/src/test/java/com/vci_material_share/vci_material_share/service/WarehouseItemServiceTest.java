@@ -45,6 +45,7 @@ import com.vci_material_share.vci_material_share.domain.enum_custom.Unit;
 import com.vci_material_share.vci_material_share.dto.warehouse.WarehouseItemPhotoRequestDto;
 import com.vci_material_share.vci_material_share.dto.warehouse.WarehouseItemRequestDto;
 import com.vci_material_share.vci_material_share.dto.warehouse.WarehouseItemResponseDto;
+import com.vci_material_share.vci_material_share.mapper.WarehouseItemPatchMapper;
 import com.vci_material_share.vci_material_share.secure.UserAccessValidator;
 
 @ExtendWith(MockitoExtension.class)
@@ -66,6 +67,8 @@ class WarehouseItemServiceTest {
     @Mock
     private SiteRepository siteRepository;
     @Mock
+    private DealRepository dealRepository;
+    @Mock
     private CategoryRepository categoryRepository;
     @Mock
     private WarehousePhotoService warehousePhotoService;
@@ -81,6 +84,8 @@ class WarehouseItemServiceTest {
     private OrganizationMemberRepository organizationMemberRepository;
     @Mock
     private RequestItemRepository requestItemRepository;
+    @Mock
+    private WarehouseItemPatchMapper warehouseItemPatchMapper;
 
     private WarehouseItemService warehouseItemService;
 
@@ -92,12 +97,14 @@ class WarehouseItemServiceTest {
                 organizationMemberRepository);
         warehouseItemService = new WarehouseItemService(
                 siteRepository,
+                dealRepository,
                 categoryRepository,
                 userAccessValidator,
                 warehousePhotoService,
+                requestItemRepository,
                 warehouseItemRepository,
-                warehouseItemPhotoRepository,
-                requestItemRepository);
+                warehouseItemPatchMapper,
+                warehouseItemPhotoRepository);
     }
 
     // --- successful creation -------------------------------------------------

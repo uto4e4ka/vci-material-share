@@ -1,26 +1,33 @@
 package com.vci_material_share.vci_material_share.service;
 
+import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
 import com.vci_material_share.vci_material_share.domain.*;
+import com.vci_material_share.vci_material_share.domain.enum_custom.DealStatus;
 import com.vci_material_share.vci_material_share.domain.enum_custom.RequestKind;
 import com.vci_material_share.vci_material_share.domain.enum_custom.RequestStatus;
 import com.vci_material_share.vci_material_share.repository.*;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import com.vci_material_share.vci_material_share.Enum.ResponseEnum.UiStatus;
 import com.vci_material_share.vci_material_share.common.exception.BusinessException;
+import com.vci_material_share.vci_material_share.common.exception.ConflictException;
 import com.vci_material_share.vci_material_share.common.exception.NotFoundException;
 import com.vci_material_share.vci_material_share.common.util.UuidUtils;
 import com.vci_material_share.vci_material_share.dto.site.SiteContextDto;
 import com.vci_material_share.vci_material_share.dto.warehouse.WarehouseItemPhotoRequestDto;
 import com.vci_material_share.vci_material_share.dto.warehouse.WarehouseItemRequestDto;
 import com.vci_material_share.vci_material_share.dto.warehouse.WarehouseItemResponseDto;
+import com.vci_material_share.vci_material_share.dto.warehouse.WarehouseItemUpdateRequestDto;
 import com.vci_material_share.vci_material_share.mapper.WarehouseItemMapper;
+import com.vci_material_share.vci_material_share.mapper.WarehouseItemPatchMapper;
 import com.vci_material_share.vci_material_share.mapper.WarehouseItemPhotoMapper;
 import com.vci_material_share.vci_material_share.secure.UserAccessValidator;
 
@@ -35,12 +42,104 @@ public class WarehouseItemService {
     private static final String WAREHOUSE_ITEM_NOT_FOUND_MESSAGE = "Позиция склада не найдена";
 
     private final SiteRepository siteRepository;
+    private final DealRepository dealRepository;
     private final CategoryRepository categoryRepository;
     private final UserAccessValidator userAccessValidator;
     private final WarehousePhotoService warehousePhotoService;
-    private final WarehouseItemRepository warehouseItemRepository;
-    private final WarehouseItemPhotoRepository warehouseItemPhotoRepository;
     private final RequestItemRepository requestItemRepository;
+    private final WarehouseItemRepository warehouseItemRepository;
+    private final WarehouseItemPatchMapper warehouseItemPatchMapper;
+    private final WarehouseItemPhotoRepository warehouseItemPhotoRepository;
+
+    @Transactional
+    public WarehouseItemResponseDto updateWarehouseItem(WarehouseItemUpdateRequestDto dto, String keycloakId,
+            String orgId,
+            String warehouseId) {
+
+        User user = userAccessValidator.requireActiveUser(keycloakId);
+        userAccessValidator.requireNotAdmin(user);
+        var context = userAccessValidator.resolveContext(orgId, keycloakId);
+
+        WarehousItem item = findWarehouseItemInContext(warehouseId, context);
+        validateWarehouseDeals(item.getId());
+
+        // валидации до изменений: не полагаемся на откат транзакции
+        Category category = dto.getCategoryId() != null ? validateCategory(dto.getCategoryId()) : null;
+        Site newSite = dto.getSiteId() != null ? validateSite(dto.getSiteId(), context, user) : null;
+
+        warehouseItemPatchMapper.patch(dto, item);
+        if (dto.isDescriptionPresent()) {
+            item.setDescription(dto.getDescription());
+        }
+        if (dto.isStorageConditionsPresent()) {
+            item.setStorageConditions(dto.getStorageConditions());
+        }
+        if (category != null) {
+            item.setCategory(category);
+        }
+        if (newSite != null) {
+            item.setSite(newSite);
+        }
+        if (dto.getPhotos() != null) {
+            replacePhotos(item, dto.getPhotos());
+        }
+
+        item.setUpdatedAt(OffsetDateTime.now());
+        warehouseItemRepository.flush();
+        return buildDtoWarehouseItem(item);
+    }
+
+    /**
+     * Полная замена набора фотографий позиции.
+     *
+     * <p>Строки удаляются batch-запросом до вставки новых: Hibernate на flush
+     * выполняет INSERT раньше DELETE, и при обычном {@code delete} новый набор
+     * с теми же {@code sort_order} упирается в {@code uq_item_photos_order}.</p>
+     *
+     * <p>Файлы, которые остались в новом наборе, не трогаем; осиротевшие
+     * удаляем из MinIO только после успешного коммита.</p>
+     */
+    private void replacePhotos(WarehousItem item, List<WarehouseItemPhotoRequestDto> photos) {
+        validatePhoto(photos);
+
+        List<WarehouseItemPhoto> oldPhotos = warehouseItemPhotoRepository.findAllByItemId(item.getId());
+        Set<String> keptUrls = photos.stream()
+                .map(WarehouseItemPhotoRequestDto::getUrl)
+                .collect(Collectors.toSet());
+        List<String> obsoleteUrls = oldPhotos.stream()
+                .map(WarehouseItemPhoto::getUrl)
+                .filter(url -> !keptUrls.contains(url))
+                .distinct()
+                .toList();
+
+        if (!oldPhotos.isEmpty()) {
+            warehouseItemPhotoRepository.deleteAllInBatch(oldPhotos);
+        }
+        warehouseItemPhotoRepository.saveAll(photos.stream()
+                .map(photo -> WarehouseItemPhotoMapper.mapToEntity(item, photo))
+                .toList());
+
+        if (!obsoleteUrls.isEmpty()) {
+            runAfterCommit(() -> obsoleteUrls.forEach(warehousePhotoService::removeFile));
+        }
+    }
+
+    private void runAfterCommit(Runnable action) {
+        if (!TransactionSynchronizationManager.isSynchronizationActive()) {
+            action.run();
+            return;
+        }
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCommit() {
+                try {
+                    action.run();
+                } catch (RuntimeException e) {
+                    log.warn("Не удалось удалить файлы фотографий после коммита", e);
+                }
+            }
+        });
+    }
 
     @Transactional
     public WarehouseItemResponseDto createNewWarehouseItem(WarehouseItemRequestDto warehouseItemRequestDto,
@@ -51,34 +150,13 @@ public class WarehouseItemService {
         var context = userAccessValidator.resolveContext(organizationId, keycloakId);
 
         // Проверка фотографий
-        warehouseItemRequestDto.getPhotos().stream().forEach(photo -> {
-            if (!warehousePhotoService.fileExists(photo.getUrl()))
-                throw new NotFoundException("Photo with url: " + photo.getUrl() + " not found");
-        });
-        Set<Short> photoSet = warehouseItemRequestDto.getPhotos().stream()
-                .map(WarehouseItemPhotoRequestDto::getSortOrder).collect(Collectors.toSet());
-        if (photoSet.size() != warehouseItemRequestDto.getPhotos().stream()
-                .map(WarehouseItemPhotoRequestDto::getSortOrder).toList().size())
-            throw new BusinessException("Значение SortOrder должны быть уникальными");
-        if (!photoSet.contains(Short.valueOf((short) 0)))
-            throw new BusinessException("SortOrder должен содержать 0");
+        validatePhoto(warehouseItemRequestDto.getPhotos());
 
         // Проверка площадок
-        Site site = siteRepository.findById(UuidUtils.parseUuid(warehouseItemRequestDto.getSiteId(), "site_id"))
-                .orElseThrow(
-                        () -> new NotFoundException(Site.class.getSimpleName(), warehouseItemRequestDto.getSiteId()));
-        boolean ownerMatches = context.getOrganization() != null
-                ? site.getOwnerOrganization() != null && site.getOwnerOrganization().equals(context.getOrganization())
-                : site.getOwnerUser() != null && site.getOwnerUser().equals(user);
-        if (!site.isActive() || !ownerMatches)
-            throw new BusinessException("Выберите активную площадку");
+        Site site = validateSite(warehouseItemRequestDto.getSiteId(), context, user);
 
         // Проверка категорий
-        Category category = categoryRepository.findById(warehouseItemRequestDto.getCategoryId()).orElseThrow(
-                () -> new NotFoundException(Category.class.getSimpleName(),
-                        warehouseItemRequestDto.getCategoryId().toString()));
-        if (category.getChildren().size() != 0)
-            throw new BusinessException("У категории не должно быть потомков");
+        Category category = validateCategory(warehouseItemRequestDto.getCategoryId());
 
         // Сохранение в бд
         WarehousItem item = warehouseItemRepository.saveAndFlush(WarehouseItemMapper
@@ -101,55 +179,50 @@ public class WarehouseItemService {
                 !hasActiveSell);
     }
 
-     public WarehouseItemResponseDto getSingleWarehouseItem(String itemId,
-                                                            String organizationId,
-                                                            String keycloakId)
-     {
+    public WarehouseItemResponseDto getSingleWarehouseItem(String itemId,
+            String organizationId,
+            String keycloakId) {
 
-         SiteContextDto context = userAccessValidator.resolveContext(organizationId,
-         keycloakId);
-         userAccessValidator.requireNotAdmin(context.getUser());
+        SiteContextDto context = userAccessValidator.resolveContext(organizationId, keycloakId);
+        userAccessValidator.requireNotAdmin(context.getUser());
 
-         WarehousItem item = findWarehouseItem(itemId);
-         return buildDtoWarehouseItem(item);
+        WarehousItem item = findWarehouseItemInContext(itemId, context);
+        return buildDtoWarehouseItem(item);
 
-     }
+    }
 
-     public List<WarehouseItemResponseDto> getWarehouseItems(String organizationId, String keycloakId)
-     {
-         SiteContextDto context = userAccessValidator.resolveContext(organizationId, keycloakId);
-         userAccessValidator.requireNotAdmin(context.getUser());
+    public List<WarehouseItemResponseDto> getWarehouseItems(String organizationId, String keycloakId) {
+        SiteContextDto context = userAccessValidator.resolveContext(organizationId, keycloakId);
+        userAccessValidator.requireNotAdmin(context.getUser());
 
-         List<WarehousItem> items;
+        List<WarehousItem> items;
 
-         if (context.getUser() != null) {
-             items = warehouseItemRepository.findAllByOwnerUserId(context.getUser().getId());
-         }
-         else {
-             items = warehouseItemRepository.findAllByOwnerOrganizationId(context.getOrganization().getId());
-         }
+        if (context.getUser() != null) {
+            items = warehouseItemRepository.findAllByOwnerUserId(context.getUser().getId());
+        } else {
+            items = warehouseItemRepository.findAllByOwnerOrganizationId(context.getOrganization().getId());
+        }
 
-         return items.stream().map(item -> buildDtoWarehouseItem(item)).toList();
-     }
+        return items.stream().map(item -> buildDtoWarehouseItem(item)).toList();
+    }
 
-     private WarehouseItemResponseDto buildDtoWarehouseItem(WarehousItem item)
-     {
-         List<WarehouseItemPhoto> photos = warehouseItemPhotoRepository.findAllByItemId(item.getId());
+    private WarehouseItemResponseDto buildDtoWarehouseItem(WarehousItem item) {
+        List<WarehouseItemPhoto> photos = warehouseItemPhotoRepository.findAllByItemId(item.getId());
 
-         List<RequestItem> requestItems = requestItemRepository.findAllByWarehouseItemId(item.getId());
+        List<RequestItem> requestItems = requestItemRepository.findAllByWarehouseItemId(item.getId());
 
-         Boolean hasActiveSell = warehouseItemRepository.hasActiveSell(item.getId());
-         Boolean hasActiveDeals = warehouseItemRepository.hasActiveDeals(item.getId());
+        Boolean hasActiveSell = warehouseItemRepository.hasActiveSell(item.getId());
+        Boolean hasActiveDeals = warehouseItemRepository.hasActiveDeals(item.getId());
 
-         return WarehouseItemMapper.mapToDto(
-                 item,
-                 photos,
-                 hasActiveSell,
-                 resolveStatus(requestItems),
-                 hasActiveDeals,
-                 !hasActiveDeals,
-                 !hasActiveSell);
-     }
+        return WarehouseItemMapper.mapToDto(
+                item,
+                photos,
+                hasActiveSell,
+                resolveStatus(requestItems),
+                hasActiveDeals,
+                !hasActiveDeals,
+                !hasActiveSell);
+    }
 
     public UiStatus resolveStatus(List<RequestItem> items) {
         if (items == null || items.isEmpty()) {
@@ -179,7 +252,8 @@ public class WarehouseItemService {
     private WarehousItem findWarehouseItemInContext(String warehouseItemId, SiteContextDto context) {
         WarehousItem warehousItem = findWarehouseItem(warehouseItemId);
         if (!isWarehouseItemInContext(warehousItem, context)) {
-            throw warehouseItemNotFound(warehouseItemId);
+            log.warn("Warehouse item not found or not accessible: warehouseItemId='{}'", warehouseItemId);
+            throw new NotFoundException(WAREHOUSE_ITEM_NOT_FOUND_MESSAGE);
         }
         return warehousItem;
     }
@@ -197,12 +271,64 @@ public class WarehouseItemService {
     private WarehousItem findWarehouseItem(String warehouseItemId) {
         UUID parsedSiteId = UuidUtils.parseUuid(warehouseItemId, "warehouseItemId");
 
-        return warehouseItemRepository.findById(parsedSiteId)
-                .orElseThrow(() -> warehouseItemNotFound(warehouseItemId));
+        WarehousItem item = warehouseItemRepository.findById(parsedSiteId)
+                .orElseThrow(() -> new NotFoundException(WAREHOUSE_ITEM_NOT_FOUND_MESSAGE));
+        if (item.getDeletedAt() != null) {
+            log.warn("Warehouse item is deleted: warehouseItemId='{}'", item.getId());
+            throw new NotFoundException(WAREHOUSE_ITEM_NOT_FOUND_MESSAGE);
+        }
+        return item;
     }
 
-    private NotFoundException warehouseItemNotFound(String warehouseItemId) {
-        log.warn("Warehouse item not found or not accessible: warehouseItemId='{}'", warehouseItemId);
-        return new NotFoundException(WAREHOUSE_ITEM_NOT_FOUND_MESSAGE);
+    private void validatePhoto(List<WarehouseItemPhotoRequestDto> dto) {
+        if (dto == null || dto.isEmpty()) {
+            throw new BusinessException("Нужна хотя бы одна фотография");
+        }
+
+        Set<String> urls = dto.stream()
+                .map(WarehouseItemPhotoRequestDto::getUrl).collect(Collectors.toSet());
+        if (urls.size() != dto.size()) {
+            throw new BusinessException("URL фотографий должны быть уникальными");
+        }
+
+        dto.forEach(photo -> {
+            if (!warehousePhotoService.fileExists(photo.getUrl()))
+                throw new NotFoundException("Photo with url: " + photo.getUrl() + " not found");
+        });
+        Set<Short> photoSet = dto.stream()
+                .map(WarehouseItemPhotoRequestDto::getSortOrder).collect(Collectors.toSet());
+        if (photoSet.size() != dto.stream()
+                .map(WarehouseItemPhotoRequestDto::getSortOrder).toList().size())
+            throw new BusinessException("Значение SortOrder должны быть уникальными");
+        if (!photoSet.contains(Short.valueOf((short) 0)))
+            throw new BusinessException("SortOrder должен содержать 0");
+    }
+
+    private Site validateSite(String siteId, SiteContextDto context, User user) {
+        Site site = siteRepository.findById(UuidUtils.parseUuid(siteId, "site_id"))
+                .orElseThrow(
+                        () -> new NotFoundException(Site.class.getSimpleName(), siteId));
+        boolean ownerMatches = context.getOrganization() != null
+                ? site.getOwnerOrganization() != null && site.getOwnerOrganization().equals(context.getOrganization())
+                : site.getOwnerUser() != null && site.getOwnerUser().equals(user);
+        if (!site.isActive() || !ownerMatches)
+            throw new BusinessException("Выберите активную площадку");
+        return site;
+    }
+
+    private Category validateCategory(Integer categoryId) {
+        Category category = categoryRepository.findById(categoryId).orElseThrow(
+                () -> new NotFoundException(Category.class.getSimpleName(),
+                        categoryId.toString()));
+        if (category.getChildren().size() != 0)
+            throw new BusinessException("У категории не должно быть потомков");
+        return category;
+    }
+
+    private void validateWarehouseDeals(UUID itemId) {
+        List<Deal> deals = dealRepository.findAllDealsByWarehouseIdAndDealStatus(itemId,
+                List.of(DealStatus.PROPOSED, DealStatus.REQUESTED, DealStatus.CONFIRMED));
+        if (deals.size() > 0)
+            throw new ConflictException("Нельзя изменить: по позиции есть активные сделки");
     }
 }

@@ -1,5 +1,6 @@
 package com.vci_material_share.vci_material_share.mapper;
 
+import java.time.OffsetDateTime;
 import java.util.List;
 
 import com.vci_material_share.vci_material_share.Enum.ResponseEnum.UiStatus;
@@ -45,6 +46,7 @@ public class WarehouseItemMapper {
                 .storageConditions(dto.getStorageConditions())
                 .loadingRequired(Boolean.TRUE.equals(dto.getLoadingRequired()))
                 .unloadingRequired(Boolean.TRUE.equals(dto.getUnloadingRequired()))
+                .updatedAt(OffsetDateTime.now())
                 .build();
     }
 
