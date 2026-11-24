@@ -101,6 +101,15 @@ function buildSelectableCategories(
   return [{ id: item.category_id, name: item.category_name, parent_id: null, slug: String(item.category_id) }, ...categories];
 }
 
+function formatCreatedAt(iso: string | null): string | null {
+  if (!iso) return null;
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return null;
+  return new Intl.DateTimeFormat('ru-RU', { day: 'numeric', month: 'long', year: 'numeric' })
+    .format(date)
+    .replace(/\s*г\.?$/, '');
+}
+
 function isAbort(error: unknown): boolean {
   return error instanceof DOMException && error.name === 'AbortError';
 }
@@ -501,6 +510,7 @@ function ItemEditor({
   }
 
   const lockedReason = load.status === 'ready' ? editRestriction(load.item) : null;
+  const createdAt = load.status === 'ready' ? formatCreatedAt(load.item.created_at) : null;
   const formDisabled = saving || Boolean(lockedReason);
   const weight = weightPerUnitKg(draft.totalWeightKg, draft.quantity);
 
@@ -536,6 +546,7 @@ function ItemEditor({
               <span className="inline-flex items-center rounded-full bg-gray-100 px-3 py-1 text-xs font-semibold text-gray-700">
                 {load.item.ui_status_label}
               </span>
+              {createdAt && <span className="text-sm text-gray-500">Создана {createdAt}</span>}
               {!load.item.site_is_active && (
                 <span className="inline-flex items-center rounded-full bg-amber-50 px-3 py-1 text-xs font-semibold text-amber-800">
                   Площадка неактивна
