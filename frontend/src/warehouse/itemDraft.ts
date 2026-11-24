@@ -234,3 +234,190 @@ export function buildCreateRequest(draft: ItemDraft, photoUrls: readonly string[
   if (storage) request.storage_conditions = storage;
   return request;
 }
+
+export interface EditablePhoto {
+  kind: 'existing' | 'new';
+  url: string;
+  uploadedUrl?: string;
+  meta?: PhotoMeta;
+}
+
+export interface WarehouseItemEditableSource {
+  category_id: number;
+  title: string;
+  description: string | null;
+  condition: ItemCondition;
+  quantity: number;
+  unit: WarehouseUnit;
+  length_cm: number;
+  width_cm: number;
+  height_cm: number;
+  weight_per_unit_kg: number;
+  volume_per_unit_m3: number;
+  site_id: string;
+  storage_conditions: string | null;
+  loading_required: boolean;
+  unloading_required: boolean;
+}
+
+function formatNumberInput(value: number, maxFraction: number): string {
+  const rounded = Math.round(value * (10 ** maxFraction)) / (10 ** maxFraction);
+  return String(rounded).replace('.', ',');
+}
+
+export function draftFromWarehouseItem(item: WarehouseItemEditableSource): ItemDraft {
+  const totalWeight = Math.round(item.weight_per_unit_kg * item.quantity * 1000) / 1000;
+  return {
+    title: item.title,
+    categoryId: String(item.category_id),
+    description: item.description ?? '',
+    condition: item.condition,
+    quantity: formatNumberInput(item.quantity, 2),
+    unit: item.unit,
+    lengthCm: String(item.length_cm),
+    widthCm: String(item.width_cm),
+    heightCm: String(item.height_cm),
+    totalWeightKg: formatNumberInput(totalWeight, 3),
+    volumeM3: formatNumberInput(item.volume_per_unit_m3, 4),
+    siteId: item.site_id,
+    storageConditions: item.storage_conditions ?? '',
+    loadingRequired: item.loading_required,
+    unloadingRequired: item.unloading_required,
+  };
+}
+
+export function isEditDraftDirty(
+  draft: ItemDraft,
+  baseline: ItemDraft,
+  photos: readonly EditablePhoto[],
+  baselinePhotoUrls: readonly string[],
+): boolean {
+  const draftChanged = (Object.keys(baseline) as (keyof ItemDraft)[]).some((key) => draft[key] !== baseline[key]);
+  if (draftChanged) return true;
+  if (photos.length !== baselinePhotoUrls.length) return true;
+  return photos.some((photo, index) => photo.kind !== 'existing' || photo.url !== baselinePhotoUrls[index]);
+}
+
+export function validateEditItemDraft(
+  draft: ItemDraft,
+  photos: readonly EditablePhoto[],
+  options: { selectableSiteIds: readonly string[]; categoryIds: readonly number[] },
+): ItemFieldErrors {
+  const errors: ItemFieldErrors = {};
+  if (!draft.title.trim()) errors.title = 'Введите название';
+
+  const categoryId = Number(draft.categoryId);
+  if (!draft.categoryId || !Number.isInteger(categoryId) || !options.categoryIds.includes(categoryId)) {
+    errors.categoryId = 'Выберите конечную категорию';
+  }
+  if (draft.condition !== 'new' && draft.condition !== 'used' && draft.condition !== 'remains') {
+    errors.condition = 'Выберите состояние';
+  }
+  if (parsePositive(draft.quantity, 2) === null) errors.quantity = 'Укажите количество больше 0';
+  if (!isUnit(draft.unit)) errors.unit = 'Выберите единицу';
+  if (
+    parsePositiveInt(draft.lengthCm) === null
+    || parsePositiveInt(draft.widthCm) === null
+    || parsePositiveInt(draft.heightCm) === null
+  ) {
+    errors.dimensions = 'Укажите габариты больше 0';
+  }
+  if (
+    parsePositive(draft.totalWeightKg, 3) === null
+    || (parsePositive(draft.quantity, 2) !== null && weightPerUnitKg(draft.totalWeightKg, draft.quantity) === null)
+  ) {
+    errors.totalWeightKg = 'Укажите вес больше 0';
+  }
+  if (parsePositive(draft.volumeM3, 4) === null) errors.volumeM3 = 'Укажите объём больше 0';
+
+  if (!draft.siteId) errors.siteId = 'Выберите площадку';
+  else if (!options.selectableSiteIds.includes(draft.siteId)) errors.siteId = 'Выберите активную площадку';
+
+  if (photos.length < 1 || photos.length > PHOTO_LIMIT) {
+    errors.photos = 'Загрузите от 1 до 5 фото';
+  } else if (photos.some((photo) => photo.kind === 'new' && (!photo.meta || !isAllowedPhoto(photo.meta)))) {
+    errors.photos = 'Допустимы JPG, PNG, WEBP до 10 МБ';
+  }
+  return errors;
+}
+
+export interface WarehouseItemPatchPayload {
+  category_id?: number;
+  title?: string;
+  description?: string | null;
+  condition?: ItemCondition;
+  quantity?: number;
+  unit?: WarehouseUnit;
+  length_cm?: number;
+  width_cm?: number;
+  height_cm?: number;
+  weight_per_unit_kg?: number;
+  volume_per_unit_m3?: number;
+  site_id?: string;
+  storage_conditions?: string | null;
+  loading_required?: boolean;
+  unloading_required?: boolean;
+  photos?: { url: string; sort_order: number }[];
+}
+
+export function buildUpdateRequest(
+  draft: ItemDraft,
+  baseline: ItemDraft,
+  photoUrls: readonly string[],
+  baselinePhotoUrls: readonly string[],
+): WarehouseItemPatchPayload {
+  const quantity = parsePositive(draft.quantity, 2);
+  const weight = weightPerUnitKg(draft.totalWeightKg, draft.quantity);
+  const volume = parsePositive(draft.volumeM3, 4);
+  const length = parsePositiveInt(draft.lengthCm);
+  const width = parsePositiveInt(draft.widthCm);
+  const height = parsePositiveInt(draft.heightCm);
+  const condition = draft.condition;
+  const unit = draft.unit;
+  if (
+    quantity === null || weight === null || volume === null
+    || length === null || width === null || height === null
+    || (condition !== 'new' && condition !== 'used' && condition !== 'remains')
+    || !isUnit(unit)
+    || photoUrls.length < 1 || photoUrls.length > PHOTO_LIMIT
+  ) {
+    throw new Error('Форма не прошла проверку');
+  }
+
+  const patch: WarehouseItemPatchPayload = {
+    category_id: Number(draft.categoryId),
+    title: draft.title.trim(),
+    condition,
+    quantity,
+    unit,
+    length_cm: length,
+    width_cm: width,
+    height_cm: height,
+    weight_per_unit_kg: weight,
+    volume_per_unit_m3: volume,
+    site_id: draft.siteId,
+    loading_required: draft.loadingRequired,
+    unloading_required: draft.unloadingRequired,
+  };
+
+  const description = draft.description.trim();
+  const baseDescription = baseline.description.trim();
+  if (description !== baseDescription) {
+    patch.description = description || null;
+  }
+
+  const storage = draft.storageConditions.trim();
+  const baseStorage = baseline.storageConditions.trim();
+  if (storage !== baseStorage) {
+    patch.storage_conditions = storage || null;
+  }
+
+  const photosChanged =
+    photoUrls.length !== baselinePhotoUrls.length
+    || photoUrls.some((url, index) => url !== baselinePhotoUrls[index]);
+  if (photosChanged) {
+    patch.photos = photoUrls.map((url, sort_order) => ({ url, sort_order }));
+  }
+
+  return patch;
+}

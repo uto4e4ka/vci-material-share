@@ -7,25 +7,36 @@ export interface CategoryLeaf {
   slug: string;
 }
 
+function parseCategoryId(value: unknown): number | null {
+  if (typeof value === 'number' && Number.isInteger(value) && value >= 0) return value;
+  if (typeof value === 'string' && /^\d+$/.test(value)) {
+    const parsed = Number(value);
+    if (Number.isSafeInteger(parsed)) return parsed;
+  }
+  return null;
+}
+
 export function categoryLeaves(value: unknown): CategoryLeaf[] {
   if (!Array.isArray(value)) throw new Error('Некорректный ответ категорий');
   return value.map((item) => {
     if (!item || typeof item !== 'object') throw new Error('Некорректный ответ категорий');
     const row = item as Record<string, unknown>;
-    const parent = row.parent_id;
+    const id = parseCategoryId(row.id);
+    const parent = row.parent_id == null ? null : parseCategoryId(row.parent_id);
     if (
-      typeof row.id !== 'number' || !Number.isInteger(row.id)
+      id === null
       || typeof row.name !== 'string' || !row.name.trim()
       || typeof row.slug !== 'string'
-      || (parent !== null && (typeof parent !== 'number' || !Number.isInteger(parent)))
+      || (row.parent_id != null && parent === null)
     ) {
       throw new Error('Некорректный ответ категорий');
     }
-    return { id: row.id, name: row.name, parent_id: parent, slug: row.slug };
+    return { id, name: row.name, parent_id: parent, slug: row.slug };
   });
 }
 
-// Заголовок организации на выдачу листьев не влияет.
-export function getCategoryLeaves(signal: AbortSignal): Promise<CategoryLeaf[]> {
-  return apiFetch<unknown>('/categories/leaves', { signal }).then(categoryLeaves);
+// Заголовок организации на выдачу листьев не влияет, но при наличии передаём контекст.
+export function getCategoryLeaves(signal: AbortSignal, organizationId: string | null = null): Promise<CategoryLeaf[]> {
+  const headers: HeadersInit = organizationId ? { 'X-Organization-Id': organizationId } : {};
+  return apiFetch<unknown>('/categories/leaves', { signal, headers }).then(categoryLeaves);
 }

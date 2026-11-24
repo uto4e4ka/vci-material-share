@@ -75,10 +75,13 @@ test('create payload keeps weight per unit, cover order and leaves owner fields 
   }
 });
 
-test('category leaves accept an empty catalog and reject a broken row', () => {
+test('category leaves accept an empty catalog, numeric or digit-string ids, and reject a broken row', () => {
   assert.deepEqual(categoryLeaves([]), []);
   assert.deepEqual(categoryLeaves([{ id: 7, name: 'Кирпич', parent_id: null, slug: 'brick' }]), [
     { id: 7, name: 'Кирпич', parent_id: null, slug: 'brick' },
   ]);
-  assert.throws(() => categoryLeaves([{ id: '7', name: 'Кирпич', parent_id: null, slug: 'brick' }]));
+  assert.deepEqual(categoryLeaves([{ id: '7', name: 'Кирпич', parent_id: '2', slug: 'brick' }]), [
+    { id: 7, name: 'Кирпич', parent_id: 2, slug: 'brick' },
+  ]);
+  assert.throws(() => categoryLeaves([{ id: 'abc', name: 'Кирпич', parent_id: null, slug: 'brick' }]));
 });
