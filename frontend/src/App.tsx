@@ -15,6 +15,9 @@ import { Map } from './components/Map';
 import { PagePlaceholder } from './components/PagePlaceholder';
 import { MOCK_MATERIALS, type Material } from './data/mockMaterials';
 import { HomePage } from './pages/HomePage';
+import { WarehousePage } from './pages/WarehousePage';
+import { WarehouseFormPage } from './pages/WarehouseFormPage';
+import { WarehouseItemPage } from './pages/WarehouseItemPage';
 import { SitesPage } from './pages/SitesPage';
 import { SiteFormPage } from './pages/SiteFormPage';
 import { SiteEditPage } from './pages/SiteEditPage';
@@ -181,7 +184,7 @@ const StubPage = ({ title }: { title: string }) => <PagePlaceholder title={title
 
 // Оболочка закрытой части приложения: боковое меню + страница
 const AppLayout = () => {
-  const { status } = useAuth();
+  const { status, me } = useAuth();
   const isDesktop = useMediaQuery('(min-width: 768px)');
   const location = useLocation();
   const [menuPath, setMenuPath] = useState<string | null>(null);
@@ -253,6 +256,9 @@ const AppLayout = () => {
   );
   if (status === 'loading') return <FullScreenSpinner />;
   if (status === 'onboarding') return <Navigate to="/onboarding" replace />;
+  if (location.pathname.startsWith('/warehouse') && me?.user?.blocked_at) {
+    return <SitesContextProvider><Outlet /></SitesContextProvider>;
+  }
   return <SitesContextProvider>{layout}</SitesContextProvider>;
 };
 
@@ -269,11 +275,11 @@ const router = createBrowserRouter(
             <Route path="/map" element={<MapPage />} />
             <Route path="/404" element={<NotFoundPage />} />
             <Route path="/sites" element={<SitesPage />} />
+            <Route path="/warehouse" element={<WarehousePage />} />
+            <Route path="/warehouse/new" element={<WarehouseFormPage />} />
+            <Route path="/warehouse/:id" element={<WarehouseItemPage />} />
             <Route element={<RequireAuth><Outlet /></RequireAuth>}>
               <Route path="/profile" element={<StubPage title="Профиль" />} />
-              <Route path="/warehouse" element={<StubPage title="Склад" />} />
-              <Route path="/warehouse/new" element={<StubPage title="Новая позиция склада" />} />
-              <Route path="/warehouse/:id" element={<StubPage title="Позиция склада" />} />
 
               <Route path="/sites/new" element={<SiteFormPage />} />
               <Route path="/sites/:id" element={<SiteEditPage />} />

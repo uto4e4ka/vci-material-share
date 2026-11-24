@@ -27,9 +27,13 @@ export const NAV_ITEMS: NavItem[] = [
   { id: 'admin', to: '/admin', label: 'Администрирование', roles: ['admin'] },
 ];
 
-export function menuRoleFromAuth(role?: string | null): MenuRole {
-  if (!role) return 'guest';
-  return role === 'admin' ? 'admin' : 'user';
+// Аналитика §1.1: пользователь — is_admin = false, администратор — is_admin = true.
+// Поле role оставлено для прежнего ответа, где администратор приходил строкой.
+export function menuRoleFromAuth(user?: { role?: string | null; is_admin?: boolean } | null): MenuRole {
+  if (!user) return 'guest';
+  if (user.is_admin === true || user.role === 'admin') return 'admin';
+  if (user.is_admin === false || user.role) return 'user';
+  return 'guest';
 }
 
 export function getNavItemsForRole(role: MenuRole): NavItem[] {

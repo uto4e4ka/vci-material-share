@@ -318,7 +318,7 @@ const SiteForm: React.FC = () => {
 
   const reason = blockedReason(me);
   if (reason) return <Notice title="Доступ ограничен" text={reason} />;
-  if (menuRoleFromAuth(me?.user?.role) === 'admin') {
+  if (menuRoleFromAuth(me?.user) === 'admin') {
     return <Notice title="Нет доступа" text="Нет доступа" />;
   }
 
