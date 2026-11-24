@@ -1,4 +1,5 @@
 import { apiFetch } from './client.ts';
+import { getSites } from './sites.ts';
 import type { WarehouseContext, WarehouseItem, WarehouseSnapshot, WarehouseUnit } from '../data/mockWarehouse.ts';
 
 export interface WarehouseDeleteTarget {
@@ -85,22 +86,40 @@ export function warehouseItems(value: unknown): WarehouseSnapshot {
       ? value.items
       : null;
   if (!rows) throw new Error(INVALID);
-  const hasActiveSites = !Array.isArray(value) && value && typeof value === 'object' && 'has_active_sites' in value
+  const items = rows.flatMap((row) => {
+    const parsed = item(row);
+    return parsed ? [parsed] : [];
+  });
+  // Поле есть только в обёртке. Голый массив его не содержит: пустой список ещё не значит, что площадки есть.
+  const declared = !Array.isArray(value) && value && typeof value === 'object' && 'has_active_sites' in value
     ? value.has_active_sites === true
-    : true;
+    : null;
   return {
-    has_active_sites: hasActiveSites,
-    items: rows.flatMap((row) => {
-      const parsed = item(row);
-      return parsed ? [parsed] : [];
-    }),
+    has_active_sites: declared === null ? items.length > 0 : declared,
+    items,
   };
 }
 
+export function declaresActiveSites(value: unknown): boolean {
+  return Boolean(value && typeof value === 'object' && !Array.isArray(value) && 'has_active_sites' in value);
+}
+
+// Площадки спрашиваем только у пустого склада и только если список их сам не назвал.
+export function warehouseWithSites(itemsResponse: unknown, sites: { is_active: boolean }[]): WarehouseSnapshot {
+  const snapshot = warehouseItems(itemsResponse);
+  if (snapshot.items.length > 0 || declaresActiveSites(itemsResponse)) return snapshot;
+  return { items: snapshot.items, has_active_sites: sites.some((site) => site.is_active) };
+}
+
 // Личный контекст без заголовка. Организация — только X-Organization-Id.
-export function getWarehouseItems(context: WarehouseContext, signal: AbortSignal): Promise<WarehouseSnapshot> {
-  return apiFetch<unknown>('/warehouse/items', {
+// Ошибка GET /sites не подменяется на «площадки есть»: она доходит до страницы.
+export async function getWarehouseItems(context: WarehouseContext, signal: AbortSignal): Promise<WarehouseSnapshot> {
+  const value = await apiFetch<unknown>('/warehouse/items', {
     signal,
     headers: contextHeaders(context.organizationId),
-  }).then(warehouseItems);
+  });
+  const snapshot = warehouseItems(value);
+  if (snapshot.items.length > 0 || declaresActiveSites(value)) return snapshot;
+  const sites = await getSites(context, signal);
+  return warehouseWithSites(value, sites);
 }

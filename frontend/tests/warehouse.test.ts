@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { warehouseItems } from '../src/api/warehouse.ts';
+import { warehouseItems, warehouseWithSites } from '../src/api/warehouse.ts';
 import { loadMockWarehouse, mockWarehouse } from '../src/data/mockWarehouse.ts';
 
 const personal = { userId: 'fictional-user', organizationId: null };
@@ -38,12 +38,25 @@ test('live list uses server columns and ui_status_label, and drops a deleted row
   assert.equal(snapshot.has_active_sites, true);
 });
 
-test('an empty array is an empty warehouse, not a missing catalog', () => {
-  assert.deepEqual(warehouseItems([]), { items: [], has_active_sites: true });
+test('an empty array does not claim that active sites exist', () => {
+  assert.deepEqual(warehouseItems([]), { items: [], has_active_sites: false });
 });
 
 test('has_active_sites is taken only when the response includes it', () => {
   assert.equal(warehouseItems({ items: [], has_active_sites: false }).has_active_sites, false);
+});
+
+test('an empty warehouse with an active site does not offer to create one', () => {
+  assert.equal(warehouseWithSites([], [{ is_active: true }, { is_active: false }]).has_active_sites, true);
+});
+
+test('an empty warehouse without an active site offers to create one', () => {
+  assert.equal(warehouseWithSites([], []).has_active_sites, false);
+  assert.equal(warehouseWithSites([], [{ is_active: false }]).has_active_sites, false);
+});
+
+test('a named has_active_sites flag is not replaced by the site list', () => {
+  assert.equal(warehouseWithSites({ items: [], has_active_sites: false }, [{ is_active: true }]).has_active_sites, false);
 });
 
 test('a context change can cancel the pending mock load', async () => {
