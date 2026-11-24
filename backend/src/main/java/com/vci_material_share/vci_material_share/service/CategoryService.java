@@ -8,6 +8,7 @@ import com.vci_material_share.vci_material_share.repository.CategoryRepository;
 import com.vci_material_share.vci_material_share.secure.UserAccessValidator;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
@@ -25,7 +26,7 @@ public class CategoryService {
         SiteContextDto context = userAccessValidator.resolveContext(organizationId, keycloakId);
         userAccessValidator.requireNotAdmin(context.getUser());
 
-        List<Category> categories = categoryRepository.findByChildrenIsEmpty();
+        List<Category> categories = categoryRepository.findByChildrenIsEmpty(Sort.by(Sort.Order.asc("name")));
         return categories.stream().map(CategoryLeavesMapper::mapToDto).toList();
     }
 }
