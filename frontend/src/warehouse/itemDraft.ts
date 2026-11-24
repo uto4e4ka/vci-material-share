@@ -44,6 +44,7 @@ export interface PhotoMeta {
 export interface ItemFieldErrors {
   title?: string;
   categoryId?: string;
+  description?: string;
   condition?: string;
   quantity?: string;
   unit?: string;
@@ -51,7 +52,48 @@ export interface ItemFieldErrors {
   totalWeightKg?: string;
   volumeM3?: string;
   siteId?: string;
+  storageConditions?: string;
+  loadingRequired?: string;
+  unloadingRequired?: string;
   photos?: string;
+}
+
+const createErrorFields = new Map<string, keyof ItemFieldErrors>([
+  ['title', 'title'], ['categoryid', 'categoryId'], ['description', 'description'],
+  ['condition', 'condition'], ['quantity', 'quantity'], ['unit', 'unit'],
+  ['lengthcm', 'dimensions'], ['widthcm', 'dimensions'], ['heightcm', 'dimensions'],
+  ['weightperunitkg', 'totalWeightKg'], ['volumeperunitm3', 'volumeM3'],
+  ['siteid', 'siteId'], ['storageconditions', 'storageConditions'],
+  ['loadingrequired', 'loadingRequired'], ['unloadingrequired', 'unloadingRequired'],
+  ['photos', 'photos'], ['file', 'photos'],
+]);
+
+export function parseCreateErrors(body: unknown): { fields: ItemFieldErrors; message?: string } {
+  const fields: ItemFieldErrors = {};
+  if (!body || typeof body !== 'object') return { fields };
+
+  const fieldFor = (key: string) => createErrorFields.get(key.split(/\.|\[/, 1)[0].replaceAll('_', '').toLowerCase());
+  const messages: string[] = [];
+  if ('fields' in body && body.fields && typeof body.fields === 'object') {
+    for (const [key, message] of Object.entries(body.fields)) {
+      if (typeof message !== 'string' || !message.trim()) continue;
+      const field = fieldFor(key);
+      if (field) fields[field] = fields[field] ? `${fields[field]}. ${message}` : message;
+      else messages.push(message);
+    }
+  }
+  if ('message' in body && typeof body.message === 'string' && body.message.trim()) {
+    const message = body.message;
+    if (/фото|sort_?order/i.test(message)) fields.photos ??= message;
+    else if (message === 'Выберите активную площадку') fields.siteId ??= message;
+    else if (message === 'У категории не должно быть потомков') fields.categoryId ??= message;
+    else {
+      const field = fieldFor(message.match(/[a-z][a-z_]+/i)?.[0] ?? '');
+      if (field) fields[field] ??= message;
+      else if (!Object.keys(fields).length) messages.push(message);
+    }
+  }
+  return { fields, message: messages.join(' ') || undefined };
 }
 
 export interface WarehouseItemCreateRequest {

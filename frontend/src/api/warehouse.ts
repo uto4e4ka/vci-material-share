@@ -1,7 +1,7 @@
-import { apiFetch } from './client.ts';
+import { ApiError, apiFetch } from './client.ts';
 import { getSites } from './sites.ts';
 import type { WarehouseContext, WarehouseItem, WarehouseSnapshot, WarehouseUnit } from '../data/mockWarehouse.ts';
-import type { ItemCondition, ItemFieldErrors } from '../warehouse/itemDraft.ts';
+import { buildCreateRequest, photoProblem, type ItemCondition, type ItemDraft, type ItemFieldErrors } from '../warehouse/itemDraft.ts';
 
 export interface WarehouseDeleteTarget {
   id: string;
@@ -85,6 +85,33 @@ function contextHeaders(organizationId: string | null): HeadersInit {
   return organizationId ? { 'X-Organization-Id': organizationId } : {};
 }
 
+export async function createWarehouseItem(
+  draft: ItemDraft, files: readonly File[], organizationId: string | null, signal: AbortSignal,
+): Promise<void> {
+  const invalidPhotos = photoProblem(files);
+  if (invalidPhotos) throw new ApiError(400, { fields: { photos: invalidPhotos } });
+
+  const headers = contextHeaders(organizationId);
+  const urls: string[] = [];
+  for (const file of files) {
+    signal.throwIfAborted();
+    const body = new FormData();
+    body.append('file', file);
+    const result = await apiFetch<{ url: string }>('/warehouse/photos', { method: 'POST', headers, body, signal })
+      .catch((error: unknown) => {
+        if (error instanceof ApiError && error.status === 400) {
+          throw new ApiError(400, { fields: { photos: error.message } });
+        }
+        throw error;
+      });
+    urls.push(text(result?.url));
+  }
+
+  signal.throwIfAborted();
+  await apiFetch('/warehouse/items', {
+    method: 'POST', headers, signal, body: JSON.stringify(buildCreateRequest(draft, urls)),
+  });
+}
 export function getWarehouseDeleteTarget(id: string, organizationId: string | null, signal: AbortSignal) {
   return apiFetch<WarehouseDeleteTarget>(`/warehouse/items/${encodeURIComponent(id)}`, { headers: contextHeaders(organizationId), signal });
 }
