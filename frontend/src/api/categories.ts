@@ -23,7 +23,7 @@ export function categoryLeaves(value: unknown): CategoryLeaf[] {
     if (typeof row.name !== 'string' || !row.name.trim() || typeof row.slug !== 'string') {
       throw new Error('Некорректный ответ категорий');
     }
-    return { id: categoryId(row.id), name: row.name, parent_id: row.parent_id === null ? null : categoryId(row.parent_id), slug: row.slug };
+    return { id: categoryId(row.id), name: row.name, parent_id: row.parent_id == null ? null : categoryId(row.parent_id), slug: row.slug };
   });
 }
 
