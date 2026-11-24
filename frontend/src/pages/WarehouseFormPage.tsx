@@ -6,37 +6,37 @@ import { getCategoryLeaves } from '../api/categories';
 import type { CategoryLeaf } from '../api/categories';
 import { getSites } from '../api/sites';
 import type { Site } from '../api/sites';
+import { createWarehouseItem } from '../api/warehouse';
 import { useAuth } from '../auth/AuthContext';
 import { redirectToKeycloak } from '../auth/keycloak';
 import { saveReturnPath } from '../auth/returnPath';
 import { menuRoleFromAuth } from '../config/nav';
 import { useSitesContext } from '../context/SitesContext';
 import type { SitesContextValue } from '../context/SitesContext';
-import { mockCreateWarehouseItem } from '../data/mockWarehouseCreate';
 import { UNIT_LABELS } from '../data/mockWarehouse';
 import type { WarehouseUnit } from '../data/mockWarehouse';
 import {
   CONDITIONS,
   PHOTO_LIMIT,
-  buildCreateRequest,
   emptyItemDraft,
   isAllowedPhoto,
   isItemDraftDirty,
-  mockPhotoUrls,
+  parseCreateErrors,
   validateItemDraft,
   weightPerUnitKg,
 } from '../warehouse/itemDraft';
-import type { ItemDraft, ItemFieldErrors, PhotoMeta, WarehouseItemCreateRequest } from '../warehouse/itemDraft';
+import type { ItemDraft, ItemFieldErrors } from '../warehouse/itemDraft';
 
 const primary = 'inline-flex min-h-11 items-center justify-center rounded-xl bg-green-600 px-4 text-sm font-semibold text-white hover:bg-green-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-green-600 disabled:cursor-not-allowed disabled:bg-green-300';
 const secondary = 'inline-flex min-h-11 items-center justify-center rounded-xl border border-gray-300 bg-white px-4 text-sm font-semibold text-gray-900 hover:bg-gray-50';
 const UNITS = Object.keys(UNIT_LABELS) as WarehouseUnit[];
 
 type SitesLoader = (context: { userId: string; organizationId: string | null }, signal: AbortSignal) => Promise<Site[]>;
-type CategoriesLoader = (signal: AbortSignal) => Promise<CategoryLeaf[]>;
-type ItemSaver = (body: WarehouseItemCreateRequest, signal?: AbortSignal) => Promise<void>;
+type CategoriesLoader = (signal: AbortSignal, organizationId: string | null) => Promise<CategoryLeaf[]>;
+type ItemSaver = typeof createWarehouseItem;
 
-interface LocalPhoto extends PhotoMeta {
+interface LocalPhoto {
+  file: File;
   url: string;
 }
 
@@ -73,7 +73,7 @@ function returnedSiteId(state: unknown): string {
 export function WarehouseFormPage({
   loadSites = getSites,
   loadCategories = getCategoryLeaves,
-  saveItem = mockCreateWarehouseItem,
+  saveItem = createWarehouseItem,
 }: {
   loadSites?: SitesLoader;
   loadCategories?: CategoriesLoader;
@@ -139,6 +139,7 @@ function ItemForm({
   const [dragOver, setDragOver] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
   const savingRef = useRef(false);
+  const saveControllerRef = useRef<AbortController | null>(null);
   const photosRef = useRef<LocalPhoto[]>([]);
   const dirty = isItemDraftDirty(draft, photos.length);
 
@@ -147,6 +148,7 @@ function ItemForm({
   }, [photos]);
 
   useEffect(() => () => {
+    saveControllerRef.current?.abort();
     photosRef.current.forEach((photo) => URL.revokeObjectURL(photo.url));
   }, []);
 
@@ -161,7 +163,7 @@ function ItemForm({
   useEffect(() => {
     const controller = new AbortController();
     const requestContext = { userId, organizationId };
-    Promise.all([loadSites(requestContext, controller.signal), loadCategories(controller.signal)])
+    Promise.all([loadSites(requestContext, controller.signal), loadCategories(controller.signal, organizationId)])
       .then(([sites, categories]) => {
         if (controller.signal.aborted) return;
         const active = sites.filter((site) => ownActiveSite(site, requestContext));
@@ -207,12 +209,11 @@ function ItemForm({
         message = 'Загрузите от 1 до 5 фото';
         return;
       }
-      const meta = { name: file.name, type: file.type, size: file.size };
-      if (!isAllowedPhoto(meta)) {
+      if (!isAllowedPhoto(file)) {
         message = 'Допустимы JPG, PNG, WEBP до 10 МБ';
         return;
       }
-      next.push({ ...meta, url: URL.createObjectURL(file) });
+      next.push({ file, url: URL.createObjectURL(file) });
     });
     setPhotos(next);
     setErrors((current) => ({ ...current, photos: message || undefined }));
@@ -229,38 +230,47 @@ function ItemForm({
 
   const onSubmit = (event: FormEvent) => {
     event.preventDefault();
-    if (load.status !== 'ready' || saving) return;
-    const nextErrors = validateItemDraft(draft, photos, {
+    if (load.status !== 'ready' || !load.sites.length || savingRef.current) return;
+    const files = photos.map(({ file }) => file);
+    const nextErrors = validateItemDraft(draft, files, {
       activeSiteIds: load.sites.map((site) => site.id),
       categoryIds: load.categories.map((category) => category.id),
     });
     setErrors(nextErrors);
     if (Object.keys(nextErrors).length) return;
-    const body = buildCreateRequest(draft, mockPhotoUrls(photos.length));
     savingRef.current = true;
     setSaving(true);
     setSubmitError('');
     const controller = new AbortController();
-    void saveItem(body, controller.signal)
+    saveControllerRef.current = controller;
+    void saveItem(draft, files, organizationId, controller.signal)
       .then(() => {
+        if (controller.signal.aborted) return;
         navigate('/warehouse', { state: { message: 'Позиция создана' } });
       })
       .catch((error: unknown) => {
-        if (error instanceof DOMException && error.name === 'AbortError') return;
+        if (controller.signal.aborted) return;
+        savingRef.current = false;
+        saveControllerRef.current = null;
+        setSaving(false);
         if (error instanceof ApiError && error.status === 401) {
           saveReturnPath('/warehouse/new');
           redirectToKeycloak('login');
           return;
         }
         if (error instanceof ApiError && error.status === 403) {
-          setLoad({ status: 'forbidden' });
+          setSubmitError('Нет доступа');
           return;
         }
+        if (error instanceof ApiError && error.status === 400) {
+          const { fields, message } = parseCreateErrors(error.body);
+          setErrors(fields);
+          if (Object.keys(fields).length || message) {
+            setSubmitError(message ?? '');
+            return;
+          }
+        }
         setSubmitError('Не удалось сохранить позицию. Повторите сохранение.');
-      })
-      .finally(() => {
-        savingRef.current = false;
-        setSaving(false);
       });
   };
 
@@ -307,8 +317,8 @@ function ItemForm({
             </select>
           </Field>
 
-          <Field id="item-description" label="Описание" className="lg:col-span-2">
-            <textarea id="item-description" value={draft.description} onChange={(event) => patch({ description: event.target.value })} rows={3} className={`${controlClass(false)} h-auto py-2`} />
+          <Field id="item-description" label="Описание" error={errors.description} className="lg:col-span-2">
+            <textarea id="item-description" value={draft.description} onChange={(event) => patch({ description: event.target.value })} aria-invalid={Boolean(errors.description)} rows={3} className={`${controlClass(Boolean(errors.description))} h-auto py-2`} />
           </Field>
 
           <Field id="item-condition" label="Состояние" error={errors.condition} className="lg:col-span-2">
@@ -356,17 +366,17 @@ function ItemForm({
             </select>
           </Field>
 
-          <Field id="item-storage" label="Условия хранения" className="lg:col-span-2">
-            <textarea id="item-storage" value={draft.storageConditions} onChange={(event) => patch({ storageConditions: event.target.value })} rows={3} className={`${controlClass(false)} h-auto py-2`} />
+          <Field id="item-storage" label="Условия хранения" error={errors.storageConditions} className="lg:col-span-2">
+            <textarea id="item-storage" value={draft.storageConditions} onChange={(event) => patch({ storageConditions: event.target.value })} aria-invalid={Boolean(errors.storageConditions)} rows={3} className={`${controlClass(Boolean(errors.storageConditions))} h-auto py-2`} />
           </Field>
 
           <label className="mt-4 flex min-h-11 items-center gap-3 text-sm text-gray-800 lg:col-span-2">
             <input type="checkbox" className="h-5 w-5" checked={draft.loadingRequired} onChange={(event) => patch({ loadingRequired: event.target.checked })} />
-            Нужна погрузка
+            <span>Нужна погрузка{errors.loadingRequired && <span className="block text-red-600">{errors.loadingRequired}</span>}</span>
           </label>
           <label className="mt-1 flex min-h-11 items-center gap-3 text-sm text-gray-800 lg:col-span-2">
             <input type="checkbox" className="h-5 w-5" checked={draft.unloadingRequired} onChange={(event) => patch({ unloadingRequired: event.target.checked })} />
-            Нужна разгрузка
+            <span>Нужна разгрузка{errors.unloadingRequired && <span className="block text-red-600">{errors.unloadingRequired}</span>}</span>
           </label>
 
           <div className="mt-4 lg:col-span-2">
