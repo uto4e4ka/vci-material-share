@@ -7,10 +7,12 @@ import { SitesContext } from '../src/context/SitesContext';
 import { WarehousePage } from '../src/pages/WarehousePage';
 import { WarehouseFormPage } from '../src/pages/WarehouseFormPage';
 import { loadMockWarehouse } from '../src/data/mockWarehouse';
+import { mockCreateWarehouseItem } from '../src/data/mockWarehouseCreate';
 import type { WarehouseLoader } from '../src/data/mockWarehouse';
 import type { Site } from '../src/api/sites';
 import type { CategoryLeaf } from '../src/api/categories';
 import { getActiveNavId } from '../src/config/nav';
+import { buildCreateRequest, mockPhotoUrls, type ItemDraft } from '../src/warehouse/itemDraft';
 import '../src/index.css';
 
 const previewSites = async (context: { userId: string; organizationId: string | null }): Promise<Site[]> => [{
@@ -26,6 +28,8 @@ const previewCategories = async (): Promise<CategoryLeaf[]> => [
   { id: 1, name: 'Кирпич', parent_id: null, slug: 'brick' },
   { id: 2, name: 'Пиломатериалы', parent_id: null, slug: 'timber' },
 ];
+const previewSave = (draft: ItemDraft, files: readonly File[], _organizationId: string | null, signal: AbortSignal) =>
+  mockCreateWarehouseItem(buildCreateRequest(draft, mockPhotoUrls(files.length)), signal);
 
 function previewLoader(scenario: string): WarehouseLoader {
   let failed = false;
@@ -54,7 +58,7 @@ function PreviewPage() {
         <output>{getActiveNavId(location.pathname)}</output>
       </header>
       <Routes><Route path="/warehouse" element={<WarehousePage key={scenario} loadWarehouse={loader} />} />
-        <Route path="/warehouse/new" element={<WarehouseFormPage loadSites={previewSites} loadCategories={previewCategories} />} />
+        <Route path="/warehouse/new" element={<WarehouseFormPage loadSites={previewSites} loadCategories={previewCategories} saveItem={previewSave} />} />
         <Route path="/warehouse/:id" element={<h1>Позиция склада — заглушка</h1>} />
         <Route path="/sites/new" element={<h1>Создание площадки</h1>} />
         <Route path="/sales/new" element={<h1>Создание лота — заглушка</h1>} /></Routes>
