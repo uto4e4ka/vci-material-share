@@ -9,11 +9,14 @@ import org.springframework.validation.FieldError;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
+import org.springframework.web.multipart.MultipartException;
 
 import com.vci_material_share.vci_material_share.common.exception.BusinessException;
 import com.vci_material_share.vci_material_share.common.exception.ConflictException;
 import com.vci_material_share.vci_material_share.common.exception.ForbiddenException;
 import com.vci_material_share.vci_material_share.common.exception.InvalidEnumValueException;
+import com.vci_material_share.vci_material_share.common.exception.InvalidFileTypeException;
 import com.vci_material_share.vci_material_share.common.exception.InvalidUuidException;
 import com.vci_material_share.vci_material_share.common.exception.KeycloakError;
 import com.vci_material_share.vci_material_share.common.exception.NotFoundException;
@@ -84,8 +87,7 @@ public class GlobalExceptionHandler {
         return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
                 .body(new ErrorResponse(
                         "KEYCLOAK_ERROR",
-                        ex.getMessage()
-        ));
+                        ex.getMessage()));
     }
 
     @ExceptionHandler(MethodArgumentNotValidException.class)
@@ -100,5 +102,34 @@ public class GlobalExceptionHandler {
         body.put("fields", fieldErrors);
 
         return ResponseEntity.badRequest().body(body);
+    }
+
+    @ExceptionHandler(MaxUploadSizeExceededException.class)
+    public ResponseEntity<ErrorResponse> handleMaxSizeException(MaxUploadSizeExceededException ex) {
+        return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+                .body(new ErrorResponse(
+                        "FILE_SIZE_EXCEPTION",
+                        "Ошибка: Размер файла превышает допустимый лимит (10 МБ)."));
+    }
+
+    /**
+     * Запрос на загрузку файла пришёл не как multipart/form-data
+     * (например, application/json) либо тело multipart не удалось разобрать.
+     * Это ошибка клиента, поэтому отвечаем 400, а не 500.
+     */
+    @ExceptionHandler(MultipartException.class)
+    public ResponseEntity<ErrorResponse> handleMultipartException(MultipartException ex) {
+        return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+                .body(new ErrorResponse(
+                        "INVALID_CONTENT_TYPE",
+                        "Запрос должен быть multipart/form-data с файлом в поле 'file'."));
+    }
+
+    @ExceptionHandler(InvalidFileTypeException.class)
+    public ResponseEntity<ErrorResponse> handleInvalidFileTypeException(InvalidFileTypeException ex) {
+        return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+                .body(new ErrorResponse(
+                        "INVALID_FILE_TYPE",
+                        ex.getMessage()));
     }
 }

@@ -1,3 +1,5 @@
 databaseChangeLog:
   - include:
       file: db/changelog/sql/init.sql
+  - include:
+      file: db/changelog/sql/seed-categories.sql

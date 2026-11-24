@@ -43,7 +43,8 @@ import com.vci_material_share.vci_material_share.repository.OrganizationMemberRe
 import com.vci_material_share.vci_material_share.repository.OrganizationRepository;
 import com.vci_material_share.vci_material_share.repository.SiteRepository;
 import com.vci_material_share.vci_material_share.repository.UserRepository;
-import com.vci_material_share.vci_material_share.repository.WarehousItemRepository;
+import com.vci_material_share.vci_material_share.repository.WarehouseItemRepository;
+import com.vci_material_share.vci_material_share.secure.UserAccessValidator;
 
 @ExtendWith(MockitoExtension.class)
 class SiteServiceTest {
@@ -63,7 +64,7 @@ class SiteServiceTest {
     @Mock
     private UserRepository userRepository;
     @Mock
-    private WarehousItemRepository warehousItemRepository;
+    private WarehouseItemRepository warehousItemRepository;
     @Mock
     private OrganizationMemberRepository organizationMemberRepository;
     @Mock
@@ -73,14 +74,16 @@ class SiteServiceTest {
 
     @BeforeEach
     void setUp() {
-        siteService = new SiteService(
-                siteRepository,
+        UserAccessValidator userAccessValidator = new UserAccessValidator(
                 userRepository,
                 organizationRepositery,
+                organizationMemberRepository);
+        siteService = new SiteService(
+                siteRepository,
                 warehousItemRepository,
-                organizationMemberRepository,
                 new GeometryFactory(new PrecisionModel(), 4326),
-                siteMapper);
+                siteMapper,
+                userAccessValidator);
     }
 
     @Test

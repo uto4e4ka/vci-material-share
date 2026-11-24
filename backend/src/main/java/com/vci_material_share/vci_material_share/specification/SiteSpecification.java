@@ -6,8 +6,8 @@ import java.util.List;
 import com.vci_material_share.vci_material_share.dto.site.SiteContextDto;
 import org.springframework.data.jpa.domain.Specification;
 
+import com.vci_material_share.vci_material_share.Enum.RequestEnum.SiteStatusRequested;
 import com.vci_material_share.vci_material_share.domain.Site;
-import com.vci_material_share.vci_material_share.input_enums.SiteStatusRequested;
 
 import jakarta.persistence.criteria.Predicate;
 
