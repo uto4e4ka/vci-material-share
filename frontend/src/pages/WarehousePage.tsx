@@ -1,19 +1,23 @@
 import { useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { ApiError } from '../api/client';
+import { getWarehouseItems } from '../api/warehouse';
 import { useAuth } from '../auth/AuthContext';
 import { redirectToKeycloak } from '../auth/keycloak';
 import { saveReturnPath } from '../auth/returnPath';
 import { menuRoleFromAuth } from '../config/nav';
 import { useSitesContext } from '../context/SitesContext';
-import { loadMockWarehouse, UNIT_LABELS } from '../data/mockWarehouse';
+import { UNIT_LABELS } from '../data/mockWarehouse';
 import type { WarehouseContext, WarehouseLoader, WarehouseSnapshot } from '../data/mockWarehouse';
 
 const primary = 'inline-flex min-h-11 items-center justify-center rounded-xl bg-green-600 px-4 text-sm font-semibold text-white hover:bg-green-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-green-600';
 const secondary = 'inline-flex min-h-11 items-center justify-center rounded-xl border border-gray-300 bg-white px-4 text-sm font-semibold text-gray-900 hover:bg-gray-50';
 const columns = ['Название', 'Категория', 'Количество/ед.', 'Габариты', 'Площадка', 'Статус'];
-type Result = { status: 'loading' } | { status: 'ready'; data: WarehouseSnapshot } | { status: 'error' };
+type Result =
+  | { status: 'loading' | 'error' | 'forbidden' | 'unauthorized' }
+  | { status: 'ready'; data: WarehouseSnapshot };
 
-export function WarehousePage({ loadWarehouse = loadMockWarehouse }: { loadWarehouse?: WarehouseLoader } = {}) {
+export function WarehousePage({ loadWarehouse = getWarehouseItems }: { loadWarehouse?: WarehouseLoader } = {}) {
   const { status, me } = useAuth();
   const { organizationId } = useSitesContext();
   useEffect(() => {
@@ -60,10 +64,21 @@ function WarehouseContent({ context, loadWarehouse, retry, openItem }: {
     const controller = new AbortController();
     void loadWarehouse({ userId, organizationId }, controller.signal).then((data) => {
       if (!controller.signal.aborted) setResult({ status: 'ready', data });
-    }).catch(() => { if (!controller.signal.aborted) setResult({ status: 'error' }); });
+    }).catch((error: unknown) => {
+      if (controller.signal.aborted || (error instanceof DOMException && error.name === 'AbortError')) return;
+      if (error instanceof ApiError && error.status === 401) {
+        saveReturnPath('/warehouse');
+        redirectToKeycloak('login');
+        setResult({ status: 'unauthorized' });
+        return;
+      }
+      setResult({ status: error instanceof ApiError && error.status === 403 ? 'forbidden' : 'error' });
+    });
     return () => controller.abort();
   }, [userId, organizationId, loadWarehouse]);
 
+  if (result.status === 'forbidden') return <p role="alert" className="p-6">Нет доступа</p>;
+  if (result.status === 'unauthorized') return <p role="status" className="p-6">Переход ко входу…</p>;
   if (result.status === 'error') return <div role="alert" className="mt-5 rounded-2xl border border-gray-200 bg-white p-8 text-center">
     <p className="font-semibold text-gray-900">Не удалось загрузить склад</p>
     <button type="button" onClick={retry} className={`${secondary} mt-4`}>Повторить</button>
@@ -76,12 +91,13 @@ function WarehouseContent({ context, loadWarehouse, retry, openItem }: {
       {!result.data.has_active_sites && <Link to="/sites/new" className={secondary}>Создать площадку</Link>}
     </div>
   </div>;
-  return <div className="mt-5 overflow-x-auto rounded-2xl border border-gray-200 bg-white" aria-busy={result.status === 'loading'}>
-    {result.status === 'loading' && <p role="status" className="sr-only">Загрузка склада…</p>}
+  const items = result.status === 'ready' ? result.data.items : null;
+  return <div className="mt-5 overflow-x-auto rounded-2xl border border-gray-200 bg-white" aria-busy={items === null}>
+    {items === null && <p role="status" className="sr-only">Загрузка склада…</p>}
     <table className="w-full min-w-[900px] text-left text-sm">
       <caption className="sr-only">Позиции склада активного контекста</caption>
       <thead className="border-b border-gray-200 text-gray-500"><tr>{columns.map((column) => <th key={column} scope="col" className="p-4 font-semibold">{column}</th>)}</tr></thead>
-      <tbody>{result.status === 'loading' ? Array.from({ length: 4 }, (_, row) => <tr key={row} aria-hidden="true">{columns.map((column) => <td key={column} className="p-4"><span className="block h-5 animate-pulse rounded bg-gray-100 motion-reduce:animate-none" /></td>)}</tr>) : result.data.items.map((item) => <tr key={item.id} onClick={() => openItem(item.id)} className="cursor-pointer border-b border-gray-100 last:border-0 hover:bg-green-50/50 focus-within:bg-green-50/50">
+      <tbody>{items === null ? Array.from({ length: 4 }, (_, row) => <tr key={row} aria-hidden="true">{columns.map((column) => <td key={column} className="p-4"><span className="block h-5 animate-pulse rounded bg-gray-100 motion-reduce:animate-none" /></td>)}</tr>) : items.map((item) => <tr key={item.id} onClick={() => openItem(item.id)} className="cursor-pointer border-b border-gray-100 last:border-0 hover:bg-green-50/50 focus-within:bg-green-50/50">
         <th scope="row" className="p-4 font-semibold text-gray-900"><Link to={`/warehouse/${encodeURIComponent(item.id)}`} onClick={(event) => event.stopPropagation()} className="inline-flex min-h-11 items-center rounded focus-visible:outline-2 focus-visible:outline-green-600">{item.title}</Link></th>
         <td className="p-4 text-gray-600">{item.category_name}</td>
         <td className="whitespace-nowrap p-4 text-gray-600">{item.quantity.toLocaleString('ru-RU', { maximumFractionDigits: 2 })} {UNIT_LABELS[item.unit]}</td>

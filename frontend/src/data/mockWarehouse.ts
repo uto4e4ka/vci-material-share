@@ -1,4 +1,4 @@
-// tpivt2_26-61: только вымышленные моки. Живой GET — отдельная задача 10.
+// Вымышленные данные для превью и тестов. Страница /warehouse ходит в GET /warehouse/items.
 export interface WarehouseContext { userId: string; organizationId: string | null }
 export type WarehouseUnit = 'kg' | 't' | 'm2' | 'm3' | 'pcs' | 'bag' | 'pallet' | 'l';
 export interface WarehouseItem {
