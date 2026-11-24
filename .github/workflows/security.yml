@@ -1,0 +1,63 @@
+name: Security
+
+# Сканирование секретов (gitleaks) и зависимостей (npm audit) на PR и при ручном запуске.
+# Все используемые GitHub Actions закреплены полным 40-символьным commit SHA.
+on:
+  pull_request:
+    branches: [dev, main, dev-frontend, dev-back]
+  workflow_dispatch:
+
+concurrency:
+  group: security-${{ github.event.pull_request.number || github.ref_name }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  gitleaks:
+    name: Security — поиск секретов (gitleaks)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - name: Получение репозитория
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+
+      - name: Поиск секретов (gitleaks)
+        uses: gitleaks/gitleaks-action@ff98106e4c7b2bc287b24eaf42907196329070c7 # v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITLEAKS_ENABLE_SUMMARY: true
+          GITLEAKS_ENABLE_COMMENTS: false
+          GITLEAKS_ENABLE_UPLOAD_ARTIFACT: false
+          GITLEAKS_REDACT: 100
+
+  npm-audit:
+    name: Security — аудит зависимостей (npm audit)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - name: Получение репозитория
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Настройка Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '22'
+
+      # Строгая проверка production-зависимостей (high/critical)
+      - name: Аудит production-зависимостей (frontend)
+        run: npm audit --omit=dev --audit-level=high
+
+      # Полный отчёт включая devDependencies: режим учебного MVP — предупреждение видно, падения не прячутся
+      - name: Полный аудит зависимостей (frontend, включая dev)
+        continue-on-error: true
+        run: npm audit --audit-level=moderate
