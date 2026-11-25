@@ -5,13 +5,13 @@ import org.springframework.stereotype.Component;
 
 @Component
 public class MinioUrlBuilder {
-    @Value("${minio.endpoint}")
-    private String endpoint;
+    @Value("${minio.public-url}")
+    private String publicUrl;
     @Value("${minio.bucket}")
     private String bucketName;
 
     public String buildPublicUrl(String objectName) {
-        String base = endpoint.endsWith("/") ? endpoint.substring(0, endpoint.length() - 1) : endpoint;
+        String base = publicUrl.endsWith("/") ? publicUrl.substring(0, publicUrl.length() - 1) : publicUrl;
         return String.format("%s/%s/%s", base, bucketName, objectName);
     }
 }
