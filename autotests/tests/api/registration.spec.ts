@@ -1,526 +1,279 @@
-import { test, expect } from '@playwright/test';
-import { RegisterResponse, ValidationErrorResponse, ConflictErrorResponse, InvalidEnumErrorResponse } from '../../fixtures/register-types';
+import { test, expect, request as playwrightRequest } from '@playwright/test';
+import {
+  UserDto,
+  ValidationErrorResponse,
+  ConflictErrorResponse,
+} from '../../fixtures/register-types';
 
-const BASE = '/api/v1/auth/register';
+function requireEnv(name: string): string {
+  const value = process.env[name];
 
-const COMPANY_NAME = 'ООО Тестовая Компания';
+  if (!value) {
+    throw new Error(`Не задана переменная окружения: ${name}`);
+  }
 
-function uniqueEmail(prefix = 'test'): string {
-  return `${prefix}.${Date.now()}.${Math.floor(Math.random() * 10000)}@example.com`;
+  return value;
 }
+
+const API_URL = requireEnv('API_URL');
+const KEYCLOAK_URL = requireEnv('KEYCLOAK_URL');
+const KC_REALM = requireEnv('KC_REALM');
+const KC_CLIENT_ID = requireEnv('KC_CLIENT_ID');
+
+const REGISTER_URL = `${API_URL}/api/v1/auth/register`;
+
+const TEST_PASSWORD = requireEnv('KC_CLIENT_SECRET');
+const REGISTER_EMAIL = requireEnv('REG_EMAIL');
+const REGISTER_USER_PASSWORD = requireEnv('REG_PASSWORD');
+
+let accessToken: string;
 
 function uniquePhone(): string {
-  return `+79${Date.now().toString().slice(-9)}`;
+  return `+7${Date.now().toString().slice(-10)}`;
 }
 
-function formattedPhone(): string {
-  const digits = Date.now().toString().slice(-10);
-  return `+7 (${digits.slice(0, 3)}) ${digits.slice(3, 6)}-${digits.slice(6, 8)}-${digits.slice(8, 10)}`;
+async function getAccessToken(): Promise<string> {
+  const keycloak = await playwrightRequest.newContext();
+
+  try {
+    const response = await keycloak.post(
+      `${KEYCLOAK_URL}/realms/${KC_REALM}/protocol/openid-connect/token`,
+      {
+        form: {
+          grant_type: 'password',
+          client_id: KC_CLIENT_ID,
+          client_secret: TEST_PASSWORD,
+          username: REGISTER_EMAIL,
+          password: REGISTER_USER_PASSWORD,
+        },
+      }
+    );
+
+    expect(
+      response.status(),
+      'Keycloak должен выдать токен тестовому пользователю'
+    ).toBe(200);
+
+    const body = await response.json();
+
+    expect(body.access_token).toBeTruthy();
+
+    return body.access_token as string;
+  } finally {
+    await keycloak.dispose();
+  }
+}
+
+async function createAuthorizedApi() {
+  return playwrightRequest.newContext({
+    baseURL: API_URL,
+    extraHTTPHeaders: {
+      Cookie: `ACCESS_TOKEN=${accessToken}`,
+    },
+  });
 }
 
 test.describe('API: Регистрация пользователя', () => {
+  // Важно: сначала создаём пользователя, затем проверяем повторную регистрацию.
+  test.describe.configure({ mode: 'serial' });
 
-  // ПОЗИТИВНЫЕ
+  test.beforeAll(async () => {
+    accessToken = await getAccessToken();
+  });
 
-  test('REG-01: успешная регистрация пользователя (201 Created)', async ({ request }) => {
-    const email = uniqueEmail();
+  // REG-01: успешная регистрация
+  test('REG-01: успешная регистрация пользователя (201 Created)', async () => {
+    const api = await createAuthorizedApi();
+
     const phone = uniquePhone();
 
-    const r = await request.post(BASE, {
-      data: {
-        email,
-        password: 'Test@505!',
-        full_name: 'John Doe',
-        phone,
-        company_name: COMPANY_NAME,
-        role: 'BUYER',
-      },
-    });
+    try {
+      const response = await api.post('/api/v1/auth/register', {
+        data: {
+          full_name: 'Тестовый Пользователь',
+          phone,
+        },
+      });
 
-    expect(r.status()).toBe(201);
+      expect(response.status()).toBe(201);
 
-    const body: RegisterResponse = await r.json();
-    expect(body.access_token).toBeTruthy();
-    expect(body.refresh_token).toBeTruthy();
-    expect(body.user).toBeTruthy();
-    expect(body.user.email).toBe(email);
-    expect(body.user.phone).toBe(phone);
-    expect(body.user.id).toBeTruthy();
-    expect(body.user.keycloak_id).toBeTruthy();
-    expect(body.user.company_name).toBe(COMPANY_NAME);
-    expect(body.user.role.toLowerCase()).toBe('buyer');
-    expect(body.user).not.toHaveProperty('password');
+      const body: UserDto = await response.json();
+
+      expect(body.id).toBeTruthy();
+      expect(body.keycloak_id).toBeTruthy();
+      expect(body.email).toBe(REGISTER_EMAIL);
+      expect(body.full_name).toBe('Тестовый Пользователь');
+      expect(body.phone).toBe(phone);
+      expect(body.is_admin).toBeDefined();
+      expect(body.created_at).toBeTruthy();
+
+      // В текущем backend company_name — список организаций.
+      expect(Array.isArray(body.company_name)).toBe(true);
+
+      // Пароль и токены не должны возвращаться в ответе регистрации.
+      expect(body).not.toHaveProperty('password');
+      expect(body).not.toHaveProperty('access_token');
+      expect(body).not.toHaveProperty('refresh_token');
+    } finally {
+      await api.dispose();
+    }
   });
 
-  test('REG-06: пароль ровно 8 символов (201 Created)', async ({ request }) => {
-    const email = uniqueEmail();
-    const phone = uniquePhone();
+  // REG-02: повторная регистрация того же Keycloak-пользователя
+  test('REG-02: повторная регистрация возвращает 409 Conflict', async () => {
+    const api = await createAuthorizedApi();
 
-    const r = await request.post(BASE, {
-      data: {
-        email,
-        password: '12345678',
-        full_name: 'John Doe',
-        phone,
-        company_name: COMPANY_NAME,
-        role: 'BUYER',
-      },
-    });
+    try {
+      const response = await api.post('/api/v1/auth/register', {
+        data: {
+          full_name: 'Повторный Пользователь',
+          phone: uniquePhone(),
+        },
+      });
 
-    expect(r.status()).toBe(201);
+      expect(response.status()).toBe(409);
 
-    const body: RegisterResponse = await r.json();
-    expect(body.user.email).toBe(email);
-    expect(body.user.phone).toBe(phone);
-    expect(body.user.company_name).toBe(COMPANY_NAME);
+      const body: ConflictErrorResponse = await response.json();
+
+      expect(body.error).toBe('VALIDATION_ERROR');
+      expect(body.message).toContain('User already registered');
+    } finally {
+      await api.dispose();
+    }
   });
 
-  test('REG-07: пароль 9 символов (201 Created)', async ({ request }) => {
-    const email = uniqueEmail();
-    const phone = uniquePhone();
-
-    const r = await request.post(BASE, {
-      data: {
-        email,
-        password: '123456789',
-        full_name: 'John Doe',
-        phone,
-        company_name: COMPANY_NAME,
-        role: 'SELLER',
-      },
+  // REG-03: запрос без JWT
+  test('REG-03: регистрация без JWT возвращает 401', async () => {
+    const api = await playwrightRequest.newContext({
+      baseURL: API_URL,
     });
 
-    expect(r.status()).toBe(201);
+    try {
+      const response = await api.post('/api/v1/auth/register', {
+        data: {
+          full_name: 'Гость',
+          phone: uniquePhone(),
+        },
+      });
 
-    const body: RegisterResponse = await r.json();
-    expect(body.user.email).toBe(email);
-    expect(body.user.phone).toBe(phone);
-    expect(body.user.company_name).toBe(COMPANY_NAME);
-    expect(body.user.role.toLowerCase()).toBe('seller');
+      expect(response.status()).toBe(401);
+    } finally {
+      await api.dispose();
+    }
   });
 
-  test('REG-18: email с TLD из 2 букв (201 Created)', async ({ request }) => {
-    const email = `test-${Date.now()}@example.co`;
-    const phone = uniquePhone();
+  // REG-04: пустое имя
+  test('REG-04: пустое полное имя возвращает 400', async () => {
+    const api = await createAuthorizedApi();
 
-    const r = await request.post(BASE, {
-      data: {
-        email,
-        password: 'Test@505!',
-        full_name: 'John Doe',
-        phone,
-        role: 'BUYER',
-      },
-    });
-    expect(r.status()).toBe(201);
+    try {
+      const response = await api.post('/api/v1/auth/register', {
+        data: {
+          full_name: '',
+          phone: uniquePhone(),
+        },
+      });
 
-    const body: RegisterResponse = await r.json();
-    expect(body.user.email).toBe(email);
-    expect(body.user.phone).toBe(phone);
+      expect(response.status()).toBe(400);
+
+      const body: ValidationErrorResponse = await response.json();
+
+      expect(body.error).toBe('VALIDATION_ERROR');
+      expect(body.fields.fullName).toBeTruthy();
+    } finally {
+      await api.dispose();
+    }
   });
 
-  test('REG-20: телефон без плюса (201 Created)', async ({ request }) => {
-    const email = uniqueEmail();
-    const phone = `89${Date.now().toString().slice(-9)}`;
+  // REG-05: имя только из пробелов
+  test('REG-05: имя из пробелов возвращает 400', async () => {
+    const api = await createAuthorizedApi();
 
-    const r = await request.post(BASE, {
-      data: {
-        email,
-        password: 'Test@505!',
-        full_name: 'John Doe',
-        phone,
-        role: 'BOTH',
-      },
-    });
-    expect(r.status()).toBe(201);
+    try {
+      const response = await api.post('/api/v1/auth/register', {
+        data: {
+          full_name: '     ',
+          phone: uniquePhone(),
+        },
+      });
 
-    const body: RegisterResponse = await r.json();
-    expect(body.user.email).toBe(email);
-    expect(body.user.phone).toBe(phone);
+      expect(response.status()).toBe(400);
+
+      const body: ValidationErrorResponse = await response.json();
+
+      expect(body.error).toBe('VALIDATION_ERROR');
+      expect(body.fields.fullName).toBeTruthy();
+    } finally {
+      await api.dispose();
+    }
   });
 
-  test('REG-23: телефон со скобками, пробелами и дефисами (201 Created)', async ({ request }) => {
-    const email = uniqueEmail();
-    const phone = formattedPhone();
+  // REG-06: пустой телефон
+  test('REG-06: пустой телефон возвращает 400', async () => {
+    const api = await createAuthorizedApi();
 
-    const r = await request.post(BASE, {
-      data: {
-        email,
-        password: 'Test@505!',
-        full_name: 'John Doe',
-        phone,
-        company_name: COMPANY_NAME,
-        role: 'BUYER',
-      },
-    });
-    expect(r.status()).toBe(201);
+    try {
+      const response = await api.post('/api/v1/auth/register', {
+        data: {
+          full_name: 'Тестовый Пользователь',
+          phone: '',
+        },
+      });
 
-    const body: RegisterResponse = await r.json();
-    expect(body.user.email).toBe(email);
-    expect(body.user.phone).toBe(phone);
-    expect(body.user.company_name).toBe(COMPANY_NAME);
+      expect(response.status()).toBe(400);
+
+      const body: ValidationErrorResponse = await response.json();
+
+      expect(body.error).toBe('VALIDATION_ERROR');
+      expect(body.fields.phone).toBeTruthy();
+    } finally {
+      await api.dispose();
+    }
   });
 
-  // НЕГАТИВНЫЕ
-  test('REG-02: дубликат email (409 Conflict)', async ({ request }) => {
-    const email = uniqueEmail('dup');
-    const phone1 = uniquePhone();
-    const phone2 = uniquePhone();
+  // REG-07: некорректный телефон
+  test('REG-07: телефон с буквами возвращает 400', async () => {
+    const api = await createAuthorizedApi();
 
-    const first = await request.post(BASE, {
-      data: {
-        email,
-        password: 'Test@505!',
-        full_name: 'John Doe',
-        phone: phone1,
-        role: 'BUYER',
-      },
-    });
-    expect(first.status()).toBe(201);
+    try {
+      const response = await api.post('/api/v1/auth/register', {
+        data: {
+          full_name: 'Тестовый Пользователь',
+          phone: 'abc12345',
+        },
+      });
 
-    const second = await request.post(BASE, {
-      data: {
-        email,
-        password: 'Test@505!',
-        full_name: 'John Doe',
-        phone: phone2,
-        role: 'BUYER',
-      },
-    });
+      expect(response.status()).toBe(400);
 
-    expect(second.status()).toBe(409);
+      const body: ValidationErrorResponse = await response.json();
 
-    const body: ConflictErrorResponse = await second.json();
-    expect(body.error).toBe('VALIDATION_ERROR');
-    expect(body.message).toContain(email);
+      expect(body.error).toBe('VALIDATION_ERROR');
+      expect(body.fields.phone).toBeTruthy();
+    } finally {
+      await api.dispose();
+    }
   });
 
-  test('REG-03: дубликат телефона (409 Conflict)', async ({ request }) => {
-    const email1 = uniqueEmail();
-    const email2 = uniqueEmail();
-    const phone = uniquePhone();
+  // REG-08: слишком короткий телефон
+  test('REG-08: телефон короче 7 символов возвращает 400', async () => {
+    const api = await createAuthorizedApi();
 
-    const first = await request.post(BASE, {
-      data: {
-        email: email1,
-        password: 'Test@505!',
-        full_name: 'John Doe',
-        phone,
-        role: 'BUYER',
-      },
-    });
-    expect(first.status()).toBe(201);
+    try {
+      const response = await api.post('/api/v1/auth/register', {
+        data: {
+          full_name: 'Тестовый Пользователь',
+          phone: '123456',
+        },
+      });
 
-    const second = await request.post(BASE, {
-      data: {
-        email: email2,
-        password: 'Test@505!',
-        full_name: 'John Doe',
-        phone,
-        role: 'SELLER',
-      },
-    });
+      expect(response.status()).toBe(400);
 
-    expect(second.status()).toBe(409);
+      const body: ValidationErrorResponse = await response.json();
 
-    const body: ConflictErrorResponse = await second.json();
-    expect(body.error).toBe('VALIDATION_ERROR');
-    expect(body.message).toContain(phone);
+      expect(body.error).toBe('VALIDATION_ERROR');
+      expect(body.fields.phone).toBeTruthy();
+    } finally {
+      await api.dispose();
+    }
   });
-
-  test('REG-04: короткий пароль (400 Bad Request)', async ({ request }) => {
-    const email = uniqueEmail();
-    const phone = uniquePhone();
-
-    const r = await request.post(BASE, {
-      data: {
-        email,
-        password: '1234567',
-        full_name: 'John Doe',
-        phone,
-        role: 'BOTH',
-      },
-    });
-    expect(r.status()).toBe(400);
-
-    const body: ValidationErrorResponse = await r.json();
-    expect(body.error).toBe('VALIDATION_ERROR');
-    expect(body.fields.password).toBeTruthy();
-  });
-
-
-  test('REG-05: невалидный email (400 Bad Request)', async ({ request }) => {
-    const phone = uniquePhone();
-
-    const r = await request.post(BASE, {
-      data: {
-        email: 'not-an-email.com',
-        password: 'Test@505!',
-        full_name: 'John Doe',
-        phone,
-        role: 'SELLER',
-      },
-    });
-
-    expect(r.status()).toBe(400);
-
-    const body: ValidationErrorResponse = await r.json();
-    expect(body.error).toBe('VALIDATION_ERROR');
-    expect(body.fields.email).toBeTruthy();
-  });
-
-  test('REG-08: длинный пароль (400 Bad Request)', async ({ request }) => {
-    const email = uniqueEmail();
-    const phone = uniquePhone();
-
-    const r = await request.post(BASE, {
-      data: {
-        email,
-        password: 'A'.repeat(68),
-        full_name: 'John Doe',
-        phone,
-        role: 'BOTH',
-      },
-    });
-
-    expect(r.status()).toBe(400);
-
-    const body: ValidationErrorResponse = await r.json();
-    expect(body.error).toBe('VALIDATION_ERROR');
-    expect(body.fields.password).toBeTruthy();
-  });
-
-  test('REG-09: невалидная роль (400 Bad Request)', async ({ request }) => {
-    const email = uniqueEmail();
-    const phone = uniquePhone();
-
-    const r = await request.post(BASE, {
-      data: {
-        email,
-        password: 'Test@505!',
-        full_name: 'John Doe',
-        phone,
-        role: 'SUPERUSER',
-      },
-    });
-
-    expect(r.status()).toBe(400);
-
-    const body: InvalidEnumErrorResponse = await r.json();
-    expect(body.error).toBe('INVALID_ENUM_VALUE');
-    expect(body.message).toContain('SUPERUSER');
-  });
-
-  test('REG-10: пустое полное имя (400 Bad Request)', async ({ request }) => {
-    const email = uniqueEmail();
-    const phone = uniquePhone();
-
-    const r = await request.post(BASE, {
-      data: {
-        email,
-        password: 'Test@505!',
-        full_name: '',
-        phone,
-        role: 'BOTH',
-      },
-    });
-
-    expect(r.status()).toBe(400);
-
-    const body: ValidationErrorResponse = await r.json();
-    expect(body.error).toBe('VALIDATION_ERROR');
-    expect(body.fields.fullName).toBeTruthy();
-  });
-
-  test('REG-11: пустой телефон (400 Bad Request)', async ({ request }) => {
-    const email = uniqueEmail();
-
-    const r = await request.post(BASE, {
-      data: {
-        email,
-        password: 'Test@505!',
-        full_name: 'John Doe',
-        phone: '',
-        role: 'BUYER',
-      },
-    });
-    expect(r.status()).toBe(400);
-
-    const body: ValidationErrorResponse = await r.json();
-    expect(body.error).toBe('VALIDATION_ERROR');
-    expect(body.fields.phone).toBeTruthy();
-  });
-
-  test('REG-12: пустой email (400 Bad Request)', async ({ request }) => {
-    const phone = uniquePhone();
-
-    const r = await request.post(BASE, {
-      data: {
-        email: '',
-        password: 'Test@505!',
-        full_name: 'John Doe',
-        phone,
-        role: 'SELLER',
-      },
-    });
-    expect(r.status()).toBe(400);
-
-    const body: ValidationErrorResponse = await r.json();
-    expect(body.error).toBe('VALIDATION_ERROR');
-    expect(body.fields.email).toBeTruthy();
-  });
-
-  test('REG-13: пустой пароль', async ({ request }) => {
-    const email = uniqueEmail();
-    const phone = uniquePhone();
-
-    const r = await request.post(BASE, {
-      data: {
-        email,
-        password: '',
-        full_name: 'John Doe',
-        phone,
-        role: 'BUYER',
-      },
-    });
-
-    expect(r.status()).toBe(400);
-
-    const body: ValidationErrorResponse = await r.json();
-    expect(body.error).toBe('VALIDATION_ERROR');
-    expect(body.fields.password).toBeTruthy();
-  });
-
-  test('REG-14: email без . перед доменной зоной (400 Bad Request)', async ({ request }) => {
-    const email = `test-${Date.now()}@examplecom`;
-    const phone = uniquePhone();
-
-    const r = await request.post(BASE, {
-      data: {
-        email,
-        password: 'Test@505!',
-        full_name: 'John Doe',
-        phone,
-        role: 'BOTH',
-      },
-    });
-    expect(r.status()).toBe(400);
-
-    const body: ValidationErrorResponse = await r.json();
-    expect(body.error).toBe('VALIDATION_ERROR');
-    expect(body.fields.email).toBeTruthy();
-  });
-
-  test('REG-15: email без локальной части (400 Bad Request)', async ({ request }) => {
-    const phone = uniquePhone();
-
-    const r = await request.post(BASE, {
-      data: {
-        email: '@example.com',
-        password: 'Test@505!',
-        full_name: 'John Doe',
-        phone,
-        role: 'BUYER',
-      },
-    });
-    expect(r.status()).toBe(400);
-
-    const body: ValidationErrorResponse = await r.json();
-    expect(body.error).toBe('VALIDATION_ERROR');
-    expect(body.fields.email).toBeTruthy();
-  });
-
-  test('REG-16: email с TLD из 1 буквы (400 Bad Request)', async ({ request }) => {
-    const email = `test-${Date.now()}@example.c`;
-    const phone = uniquePhone();
-
-    const r = await request.post(BASE, {
-      data: {
-        email,
-        password: 'Test@505!',
-        full_name: 'John Doe',
-        phone,
-        role: 'SELLER',
-      },
-    });
-    expect(r.status()).toBe(400);
-
-    const body: ValidationErrorResponse = await r.json();
-    expect(body.fields.email).toBeTruthy();
-  });
-
-  test('REG-17: email с пробелом в середине (400 Bad Request)', async ({ request }) => {
-    const phone = uniquePhone();
-
-    const r = await request.post(BASE, {
-      data: {
-        email: 'test user@example.com',
-        password: 'Test@505!',
-        full_name: 'John Doe',
-        phone,
-        role: 'BUYER',
-      },
-    });
-
-    expect(r.status()).toBe(400);
-
-    const body: ValidationErrorResponse = await r.json();
-    expect(body.fields.email).toBeTruthy();
-  });
-  test('REG-19: буквы в телефоне (400 Bad Request)', async ({ request }) => {
-    const email = uniqueEmail();
-
-    const r = await request.post(BASE, {
-      data: {
-        email,
-        password: 'Test@505!',
-        full_name: 'John Doe',
-        phone: 'abc12345',
-        role: 'BUYER',
-      },
-    });
-    expect(r.status()).toBe(400);
-
-    const body: ValidationErrorResponse = await r.json();
-    expect(body.error).toBe('VALIDATION_ERROR');
-    expect(body.fields.phone).toBeTruthy();
-  });
-
-  test('REG-21: телефон из 6 цифр (400 Bad Request)', async ({ request }) => {
-    const email = uniqueEmail('qa.phone');
-
-    const r = await request.post(BASE, {
-      data: {
-        email,
-        password: 'Test@505!',
-        full_name: 'John Doe',
-        phone: '123456',
-        role: 'BOTH',
-      },
-    });
-
-    expect(r.status()).toBe(400);
-
-    const body: ValidationErrorResponse = await r.json();
-    expect(body.fields.phone).toBeTruthy();
-  });
-
-  test('REG-22: длинный телефон (21 цифра) (400 Bad Request)', async ({ request }) => {
-    const email = uniqueEmail('qa.phone');
-
-    const r = await request.post(BASE, {
-      data: {
-        email,
-        password: 'Test@505!',
-        full_name: 'John Doe',
-        phone: '123456789012345678901',
-        role: 'BUYER',
-      },
-    });
-    expect(r.status()).toBe(400);
-
-    const body: ValidationErrorResponse = await r.json();
-    expect(body.fields.phone).toBeTruthy();
-  });
-
 });
