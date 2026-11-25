@@ -6,6 +6,8 @@ import jakarta.persistence.EnumeratedValue;
 import lombok.AllArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
+import java.util.Locale;
+
 @Slf4j
 @AllArgsConstructor
 public enum Unit {
@@ -23,7 +25,7 @@ public enum Unit {
 
     public static Unit fromString(String value){
         try{
-            return valueOf(value);
+            return valueOf(value.trim().toUpperCase(Locale.ROOT));
         } catch (IllegalArgumentException | NullPointerException e){
             log.warn("Invalid unit enum name: " + value);
             throw new InvalidEnumValueException(Unit.class.getSimpleName(), value);
