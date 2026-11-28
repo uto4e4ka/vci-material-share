@@ -72,7 +72,7 @@ public class RequestService {
 
         Map<UUID, BigDecimal> confirmedQtyByItemId = allItemIds.isEmpty()
                 ? Map.of()
-                : dealRepository.sumConfirmedQuantityBySellItemIds(allItemIds).stream()
+                : dealRepository.sumConfirmedQuantityBySellItemIds(allItemIds, DealStatus.CONFIRMED).stream()
                 .collect(Collectors.toMap(
                         DealRepository.ConfirmedQtyByItem::getItemId,
                         DealRepository.ConfirmedQtyByItem::getTotal));
@@ -103,7 +103,7 @@ public class RequestService {
         Map<UUID, BigDecimal> confirmedQtyByItemId = items.isEmpty()
                 ? Map.of()
                 : dealRepository.sumConfirmedQuantityBySellItemIds(
-                        items.stream().map(RequestItem::getId).toList())
+                        items.stream().map(RequestItem::getId).toList(), DealStatus.CONFIRMED)
                 .stream()
                 .collect(Collectors.toMap(
                         DealRepository.ConfirmedQtyByItem::getItemId,

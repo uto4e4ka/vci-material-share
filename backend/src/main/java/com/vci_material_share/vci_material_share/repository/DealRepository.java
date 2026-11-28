@@ -34,14 +34,16 @@ public interface DealRepository extends JpaRepository<Deal, UUID> {
 
 
     @Query("""
-    SELECT d.sellItem.id AS itemId, COALESCE(SUM(d.quantity), 0) AS total
-    FROM Deal d
-    WHERE d.sellItem.id IN :itemIds
-      AND d.status = com.vci_material_share.vci_material_share.domain.enum_custom.DealStatus.CONFIRMED
-    GROUP BY d.sellItem.id
-    """)
-    List<ConfirmedQtyByItem> sumConfirmedQuantityBySellItemIds(@Param("itemIds") Collection<UUID> itemIds);
-
+        SELECT d.sellItem.id AS itemId, COALESCE(SUM(d.quantity), 0) AS total
+        FROM Deal d
+        WHERE d.sellItem.id IN :itemIds
+          AND d.status = :status
+        GROUP BY d.sellItem.id
+        """)
+    List<ConfirmedQtyByItem> sumConfirmedQuantityBySellItemIds(
+            @Param("itemIds") Collection<UUID> itemIds,
+            @Param("status") DealStatus status
+    );
     interface ConfirmedQtyByItem {
         UUID getItemId();
         BigDecimal getTotal();
