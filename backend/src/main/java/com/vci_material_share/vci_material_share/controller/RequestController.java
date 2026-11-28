@@ -1,8 +1,5 @@
 package com.vci_material_share.vci_material_share.controller;
 
-import com.vci_material_share.vci_material_share.Enum.RequestEnum.SaleType;
-import com.vci_material_share.vci_material_share.domain.enum_custom.RequestKind;
-import com.vci_material_share.vci_material_share.domain.enum_custom.RequestStatus;
 import com.vci_material_share.vci_material_share.dto.request.RequestResponseDto;
 import com.vci_material_share.vci_material_share.secure.UserAccessValidator;
 import com.vci_material_share.vci_material_share.service.RequestService;
@@ -39,7 +36,7 @@ public class RequestController {
     private RequestResponseDto getSingleSale(
             @AuthenticationPrincipal Jwt jwt,
             @RequestHeader(value = ORGANIZATION_CONTEXT_HEADER, required = false) String organizationId,
-            @RequestHeader String id
+            @PathVariable("id") String id
     )
     {
         return requestService.getSingleRequest(userAccessValidator.requireKeycloakId(jwt), organizationId, id);
