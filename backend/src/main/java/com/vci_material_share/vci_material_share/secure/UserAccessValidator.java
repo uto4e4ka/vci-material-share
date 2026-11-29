@@ -92,6 +92,13 @@ public class UserAccessValidator {
         return user;
     }
 
+    public void requireActiveUser(User user){
+        if (user.getBlockedAt() != null) {
+            log.warn("Access rejected: user '{}' is blocked", user.getId());
+            throw new ForbiddenException(NO_ACCESS_MESSAGE);
+        }
+    }
+
     public void requireNotAdmin(User user) {
         if (user.isAdmin()) {
             log.warn("Access rejected: admin user '{}' is not allowed to perform this action", user.getId());

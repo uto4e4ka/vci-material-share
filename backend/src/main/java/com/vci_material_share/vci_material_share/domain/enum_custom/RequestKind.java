@@ -1,6 +1,5 @@
 package com.vci_material_share.vci_material_share.domain.enum_custom;
 
-import ch.qos.logback.classic.Logger;
 import com.vci_material_share.vci_material_share.common.exception.InvalidEnumValueException;
 import jakarta.persistence.EnumeratedValue;
 import lombok.AllArgsConstructor;

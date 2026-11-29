@@ -1,27 +1,36 @@
 package com.vci_material_share.vci_material_share.service;
 
 import com.vci_material_share.vci_material_share.Enum.RequestEnum.SaleType;
+import com.vci_material_share.vci_material_share.common.exception.BusinessException;
+import com.vci_material_share.vci_material_share.common.exception.ConflictException;
 import com.vci_material_share.vci_material_share.common.exception.NotFoundException;
 import com.vci_material_share.vci_material_share.common.util.UuidUtils;
 import com.vci_material_share.vci_material_share.domain.Request;
 import com.vci_material_share.vci_material_share.domain.RequestItem;
+import com.vci_material_share.vci_material_share.domain.User;
+import com.vci_material_share.vci_material_share.domain.WarehousItem;
 import com.vci_material_share.vci_material_share.domain.enum_custom.DealStatus;
 import com.vci_material_share.vci_material_share.domain.enum_custom.RequestKind;
 import com.vci_material_share.vci_material_share.domain.enum_custom.RequestStatus;
+import com.vci_material_share.vci_material_share.dto.request.RequestItemRequestDto;
+import com.vci_material_share.vci_material_share.dto.request.RequestRequestDto;
 import com.vci_material_share.vci_material_share.dto.request.RequestResponseDto;
 import com.vci_material_share.vci_material_share.dto.site.SiteContextDto;
 import com.vci_material_share.vci_material_share.mapper.RequestMapper;
 import com.vci_material_share.vci_material_share.repository.DealRepository;
 import com.vci_material_share.vci_material_share.repository.RequestItemRepository;
 import com.vci_material_share.vci_material_share.repository.RequestRepository;
+import com.vci_material_share.vci_material_share.repository.WarehouseItemRepository;
 import com.vci_material_share.vci_material_share.secure.UserAccessValidator;
 import com.vci_material_share.vci_material_share.specification.RequestSpecification;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -33,14 +42,66 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 public class RequestService {
 
+    private static final String EMPTY_ITEMS_MESSAGE = "Выберите хотя бы одну позицию";
+    private static final String DUPLICATE_ITEM_MESSAGE = "Позиция уже выбрана";
+    private static final String ITEM_UNAVAILABLE_MESSAGE = "Позиция недоступна для публикации";
+    private static final String ITEM_ALREADY_IN_SELL_MESSAGE = "Позиция уже выставлена в другой продаже";
+    private static final String INVALID_KIND_MESSAGE = "Недопустимый вид заявки";
+    private static final String CHOOSE_PICKUP_METHOD_MESSAGE = "Выберите хотя бы один способ получения";
+    private static final String PRICE_MESSAGE = "Укажите цену больше нуля";
+    private static final String MIN_QUANTITY_MESSAGE = "Минимальная партия должна быть больше нуля и не больше остатка";
+
     private final UserAccessValidator userAccessValidator;
     private final RequestRepository requestRepository;
     private final RequestItemRepository requestItemRepository;
     private final DealRepository dealRepository;
     private final RequestMapper requestMapper;
+    private final WarehouseItemRepository warehouseItemRepository;
+
+    @Transactional
+    public RequestResponseDto publicRequest(RequestRequestDto dto, String keycloakId, String orgId) {
+        // Проверка юзера и контекста
+        User user = userAccessValidator.requireActiveUser(keycloakId);
+        userAccessValidator.requireNotAdmin(user);
+        SiteContextDto context = userAccessValidator.resolveContext(orgId, keycloakId);
+
+        // Вид заявки: через мастер публикуется только лот
+        RequestKind kind = RequestKind.fromString(dto.getKind());
+        if (kind != RequestKind.SELL)
+            throw new BusinessException(INVALID_KIND_MESSAGE);
+
+        // Проверка способов получения
+        if (!Boolean.TRUE.equals(dto.getPickupAvailable()) && !Boolean.TRUE.equals(dto.getDeliveryAvailable()))
+            throw new BusinessException(CHOOSE_PICKUP_METHOD_MESSAGE);
+
+        // Проверка позиций
+        Map<UUID, RequestItemRequestDto> itemsById = collectItems(dto.getItems());
+        Map<UUID, WarehousItem> warehouseItems = findWarehouseItems(itemsById.keySet());
+
+        // Валидации до изменений: не полагаемся на откат транзакции
+        Map<UUID, BigDecimal> minQuantityByItemId = new LinkedHashMap<>();
+        itemsById.forEach((itemId, itemDto) -> minQuantityByItemId.put(itemId,
+                validateItemForPublication(warehouseItems.get(itemId), itemDto, context)));
+
+        // Сохранение шапки и строк в одной транзакции
+        Request request = requestRepository
+                .saveAndFlush(requestMapper.mapToEntity(dto, user, context.getOrganization()));
+
+        List<RequestItem> items = itemsById.entrySet().stream()
+                .map(entry -> requestMapper.mapItemToEntity(
+                        entry.getValue(),
+                        request,
+                        warehouseItems.get(entry.getKey()),
+                        minQuantityByItemId.get(entry.getKey())))
+                .toList();
+
+        List<RequestItem> savedItems = requestItemRepository.saveAll(items);
+
+        return requestMapper.mapToDto(request, savedItems, Map.of(), false, false);
+    }
 
     public List<RequestResponseDto> getRequests(String kind, String type, String status,
-                                                String keycloakId, String organizationId) {
+            String keycloakId, String organizationId) {
         SiteContextDto context = userAccessValidator.resolveContext(organizationId, keycloakId);
         userAccessValidator.requireNotAdmin(context.getUser());
 
@@ -72,13 +133,15 @@ public class RequestService {
 
         Map<UUID, BigDecimal> confirmedQtyByItemId = allItemIds.isEmpty()
                 ? Map.of()
-                : dealRepository.sumConfirmedQuantityBySellItemIds(allItemIds, DealStatus.CONFIRMED).stream()
-                .collect(Collectors.toMap(
-                        DealRepository.ConfirmedQtyByItem::getItemId,
-                        DealRepository.ConfirmedQtyByItem::getTotal));
+                : dealRepository.sumConfirmedQuantityBySellItemIds(allItemIds, DealStatus.CONFIRMED)
+                        .stream()
+                        .collect(Collectors.toMap(
+                                DealRepository.ConfirmedQtyByItem::getItemId,
+                                DealRepository.ConfirmedQtyByItem::getTotal));
 
         Set<UUID> withDeals = dealRepository.findRequestIdsWithAnyDeal(requestIds);
-        Set<UUID> withActiveDeals = dealRepository.findRequestIdsWithActiveDeal(requestIds, List.of(DealStatus.PROPOSED, DealStatus.REQUESTED, DealStatus.CONFIRMED));
+        Set<UUID> withActiveDeals = dealRepository.findRequestIdsWithActiveDeal(requestIds,
+                List.of(DealStatus.PROPOSED, DealStatus.REQUESTED, DealStatus.CONFIRMED));
 
         return requests.stream()
                 .map(r -> requestMapper.mapToDto(
@@ -88,11 +151,9 @@ public class RequestService {
                         withDeals.contains(r.getId()),
                         withActiveDeals.contains(r.getId())))
                 .toList();
-
     }
 
-    public RequestResponseDto getSingleRequest(String keycloakId, String organizationId, String id)
-    {
+    public RequestResponseDto getSingleRequest(String keycloakId, String organizationId, String id) {
         SiteContextDto context = userAccessValidator.resolveContext(organizationId, keycloakId);
         userAccessValidator.requireNotAdmin(context.getUser());
 
@@ -104,10 +165,10 @@ public class RequestService {
                 ? Map.of()
                 : dealRepository.sumConfirmedQuantityBySellItemIds(
                         items.stream().map(RequestItem::getId).toList(), DealStatus.CONFIRMED)
-                .stream()
-                .collect(Collectors.toMap(
-                        DealRepository.ConfirmedQtyByItem::getItemId,
-                        DealRepository.ConfirmedQtyByItem::getTotal));
+                        .stream()
+                        .collect(Collectors.toMap(
+                                DealRepository.ConfirmedQtyByItem::getItemId,
+                                DealRepository.ConfirmedQtyByItem::getTotal));
 
         boolean hasDeals = dealRepository.existsBySellItem_Request_Id(request.getId());
         boolean hasActiveDeals = dealRepository.existsBySellItem_Request_IdAndStatusIn(
@@ -117,23 +178,88 @@ public class RequestService {
         return requestMapper.mapToDto(request, items, confirmedQtyByItemId, hasDeals, hasActiveDeals);
     }
 
-    private Request findRequestSaleInContext(String id, SiteContextDto context)
-    {
+    /**
+     * Разбирает строки запроса и отсекает повторяющиеся позиции: одна позиция
+     * может входить в лот только один раз.
+     */
+    private Map<UUID, RequestItemRequestDto> collectItems(List<RequestItemRequestDto> itemDtos) {
+        if (itemDtos == null || itemDtos.isEmpty())
+            throw new BusinessException(EMPTY_ITEMS_MESSAGE);
+
+        Map<UUID, RequestItemRequestDto> itemsById = new LinkedHashMap<>();
+        for (RequestItemRequestDto itemDto : itemDtos) {
+            UUID itemId = UuidUtils.parseUuid(itemDto.getWarehouseItemId(), "warehouse_item_id");
+            if (itemsById.putIfAbsent(itemId, itemDto) != null)
+                throw new BusinessException(DUPLICATE_ITEM_MESSAGE);
+        }
+        return itemsById;
+    }
+
+    private Map<UUID, WarehousItem> findWarehouseItems(Set<UUID> itemIds) {
+        Map<UUID, WarehousItem> items = warehouseItemRepository.findAllById(itemIds).stream()
+                .collect(Collectors.toMap(WarehousItem::getId, item -> item));
+
+        // Несуществующая позиция неотличима от чужой/удалённой — 400
+        if (items.size() != itemIds.size())
+            throw new BusinessException(ITEM_UNAVAILABLE_MESSAGE);
+        return items;
+    }
+
+    /**
+     * Проверяет позицию и возвращает минимальную партию для строки лота.
+     */
+    private BigDecimal validateItemForPublication(WarehousItem item, RequestItemRequestDto itemDto,
+            SiteContextDto context) {
+        if (!isWarehouseItemInContext(item, context) || item.getDeletedAt() != null)
+            throw new BusinessException(ITEM_UNAVAILABLE_MESSAGE);
+
+        // Позиция не более чем в одной активной заявке (uq_item_one_active_request)
+        if (warehouseItemRepository.hasActiveSell(item.getId()))
+            throw new ConflictException(ITEM_ALREADY_IN_SELL_MESSAGE);
+
+        if (itemDto.getPricePerUnit() == null || itemDto.getPricePerUnit().compareTo(BigDecimal.ZERO) <= 0)
+            throw new BusinessException(PRICE_MESSAGE);
+
+        BigDecimal minQuantity = resolveMinQuantity(itemDto);
+        BigDecimal quantity = item.getQuantity() != null ? item.getQuantity() : BigDecimal.ZERO;
+        if (minQuantity.compareTo(BigDecimal.ZERO) <= 0 || minQuantity.compareTo(quantity) > 0)
+            throw new BusinessException(MIN_QUANTITY_MESSAGE);
+
+        return minQuantity;
+    }
+
+    private BigDecimal resolveMinQuantity(RequestItemRequestDto itemDto) {
+        return itemDto.getMinQuantity() != null
+                ? BigDecimal.valueOf(itemDto.getMinQuantity())
+                : BigDecimal.ONE;
+    }
+
+    private boolean isWarehouseItemInContext(WarehousItem item, SiteContextDto context) {
+        if (context.getOrganization() != null) {
+            return item.getOwnerOrganization() != null
+                    && context.getOrganization().getId().equals(item.getOwnerOrganization().getId());
+        }
+
+        return item.getOwnerUser() != null
+                && context.getUser().getId().equals(item.getOwnerUser().getId());
+    }
+
+    private Request findRequestSaleInContext(String id, SiteContextDto context) {
         Request request = requestRepository.findById(UuidUtils.parseUuid(id, "requestId"))
                 .orElseThrow(() -> new NotFoundException(id + " not found"));
 
-        if (!isRequestInContext(request, context) || request.getKind() != RequestKind.SELL){
+        if (!isRequestInContext(request, context) || request.getKind() != RequestKind.SELL) {
             throw new NotFoundException(id + " not found");
         }
 
         return request;
     }
 
-    private boolean isRequestInContext(Request request, SiteContextDto context)
-    {
+    private boolean isRequestInContext(Request request, SiteContextDto context) {
         if (context.getOrganization() != null) {
             return request.getOwnerOrganization() != null
-                    && context.getOrganization().getId().equals(request.getOwnerOrganization().getId());
+                    && context.getOrganization().getId()
+                            .equals(request.getOwnerOrganization().getId());
         }
 
         return request.getOwnerUser() != null
