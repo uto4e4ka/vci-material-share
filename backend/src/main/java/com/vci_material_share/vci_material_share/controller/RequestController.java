@@ -1,8 +1,13 @@
 package com.vci_material_share.vci_material_share.controller;
 
+import com.vci_material_share.vci_material_share.dto.request.RequestRequestDto;
 import com.vci_material_share.vci_material_share.dto.request.RequestResponseDto;
 import com.vci_material_share.vci_material_share.secure.UserAccessValidator;
 import com.vci_material_share.vci_material_share.service.RequestService;
+
+import jakarta.validation.Valid;
+
+import org.springframework.http.HttpStatus;
 import org.springframework.security.oauth2.jwt.Jwt;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -26,20 +31,26 @@ public class RequestController {
             @RequestParam(required = false, defaultValue = "all") String sale_type,
             @RequestParam(required = false, defaultValue = "all") String status,
             @AuthenticationPrincipal Jwt jwt,
-            @RequestHeader(value = ORGANIZATION_CONTEXT_HEADER, required = false) String organizationId
-            )
-    {
-        return requestService.getRequests(kind, sale_type, status, userAccessValidator.requireKeycloakId(jwt), organizationId);
+            @RequestHeader(value = ORGANIZATION_CONTEXT_HEADER, required = false) String organizationId) {
+        return requestService.getRequests(kind, sale_type, status, userAccessValidator.requireKeycloakId(jwt),
+                organizationId);
     }
 
     @GetMapping("/{id}")
     private RequestResponseDto getSingleSale(
             @AuthenticationPrincipal Jwt jwt,
             @RequestHeader(value = ORGANIZATION_CONTEXT_HEADER, required = false) String organizationId,
-            @PathVariable("id") String id
-    )
-    {
+            @PathVariable("id") String id) {
         return requestService.getSingleRequest(userAccessValidator.requireKeycloakId(jwt), organizationId, id);
+    }
+
+    @PostMapping
+    @ResponseStatus(HttpStatus.CREATED)
+    public RequestResponseDto publicRequest(
+            @AuthenticationPrincipal Jwt jwt,
+            @Valid @RequestBody RequestRequestDto dto,
+            @RequestHeader(value = ORGANIZATION_CONTEXT_HEADER, required = false) String organizationId) {
+        return requestService.publicRequest(dto, userAccessValidator.requireKeycloakId(jwt), organizationId);
     }
 
 }
