@@ -21,6 +21,7 @@ import { WarehouseItemPage } from './pages/WarehouseItemPage';
 import { SitesPage } from './pages/SitesPage';
 import { SiteFormPage } from './pages/SiteFormPage';
 import { SiteEditPage } from './pages/SiteEditPage';
+import { SalesPage } from './pages/SalesPage';
 import { WelcomePage } from './pages/WelcomePage';
 import { CallbackPage } from './pages/CallbackPage';
 import { OnboardingPage } from './pages/OnboardingPage';
@@ -278,13 +279,14 @@ const router = createBrowserRouter(
             <Route path="/warehouse" element={<WarehousePage />} />
             <Route path="/warehouse/new" element={<WarehouseFormPage />} />
             <Route path="/warehouse/:id" element={<WarehouseItemPage />} />
+            <Route path="/sales" element={<SalesPage />} />
             <Route element={<RequireAuth><Outlet /></RequireAuth>}>
               <Route path="/profile" element={<StubPage title="Профиль" />} />
 
               <Route path="/sites/new" element={<SiteFormPage />} />
               <Route path="/sites/:id" element={<SiteEditPage />} />
-              <Route path="/sales" element={<StubPage title="Продажи" />} />
               <Route path="/sales/new" element={<StubPage title="Создание продажи" />} />
+              <Route path="/sales/:id" element={<StubPage title="Карточка продажи" />} />
               <Route path="/purchases" element={<StubPage title="Покупки" />} />
               <Route path="/purchases/new" element={<StubPage title="Создание покупки" />} />
               <Route path="/deals/:id" element={<StubPage title="Сделка" />} />
