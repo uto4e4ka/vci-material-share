@@ -1,5 +1,6 @@
 package com.vci_material_share.vci_material_share.repository;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -17,4 +18,8 @@ public interface RequestItemRepository extends JpaRepository<RequestItem, UUID>{
             RequestKind kind,
             RequestStatus requestStatus
     );
+
+    List<RequestItem> findByRequest_IdIn(Collection<UUID> requestIds);
+    List<RequestItem> findByRequest_Id(UUID requestId);
+
 }
