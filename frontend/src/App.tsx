@@ -22,6 +22,7 @@ import { SitesPage } from './pages/SitesPage';
 import { SiteFormPage } from './pages/SiteFormPage';
 import { SiteEditPage } from './pages/SiteEditPage';
 import { SalesPage } from './pages/SalesPage';
+import { SalesNewPage } from './pages/SalesNewPage';
 import { WelcomePage } from './pages/WelcomePage';
 import { CallbackPage } from './pages/CallbackPage';
 import { OnboardingPage } from './pages/OnboardingPage';
@@ -169,7 +170,6 @@ const MapPage = () => {
 // Заглушки для функционала
 const PlanningPage = () => <div className="p-8"><h1 className="text-2xl font-bold">Планирование</h1></div>;
 const DirectoryPage = () => <div className="p-8"><h1 className="text-2xl font-bold">Справочник</h1></div>;
-const CreateLotPage = () => <div className="p-8"><h1 className="text-2xl font-bold">Создание лота</h1></div>;
 const OrganizationsPage = () => <div className="p-8"><h1 className="text-2xl font-bold">Организации</h1></div>;
 const MyLotsPage = () => <div className="p-8"><h1 className="text-2xl font-bold">Мои лоты</h1></div>;
 const BookingsPage = () => <div className="p-8"><h1 className="text-2xl font-bold">Бронирования</h1></div>;
@@ -285,7 +285,7 @@ const router = createBrowserRouter(
 
               <Route path="/sites/new" element={<SiteFormPage />} />
               <Route path="/sites/:id" element={<SiteEditPage />} />
-              <Route path="/sales/new" element={<StubPage title="Создание продажи" />} />
+              <Route path="/sales/new" element={<SalesNewPage />} />
               <Route path="/sales/:id" element={<StubPage title="Карточка продажи" />} />
               <Route path="/purchases" element={<StubPage title="Покупки" />} />
               <Route path="/purchases/new" element={<StubPage title="Создание покупки" />} />
@@ -293,7 +293,6 @@ const router = createBrowserRouter(
               <Route path="/admin/*" element={<StubPage title="Администрирование" />} />
               <Route path="/planning" element={<PlanningPage />} />
               <Route path="/directory" element={<DirectoryPage />} />
-              <Route path="/create-lot" element={<CreateLotPage />} />
               <Route path="/organizations" element={<OrganizationsPage />} />
               <Route path="/my-lots" element={<MyLotsPage />} />
               <Route path="/bookings" element={<BookingsPage />} />

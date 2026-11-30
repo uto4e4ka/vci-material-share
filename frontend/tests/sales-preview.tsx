@@ -7,6 +7,7 @@ import { AuthContext } from '../src/auth/AuthContext';
 import { SitesContext } from '../src/context/SitesContext';
 import { getActiveNavId } from '../src/config/nav';
 import { SalesPage } from '../src/pages/SalesPage';
+import { SalesNewPage } from '../src/pages/SalesNewPage';
 import { filterMockSales, loadMockSales, mockSales, sortSales, type SalesLoader } from '../src/data/mockSales';
 import '../src/index.css';
 
@@ -93,7 +94,7 @@ function PreviewPage() {
         </header>
         <Routes>
           <Route path="/sales" element={<SalesPage key={scenario} loadSales={loader} />} />
-          <Route path="/sales/new" element={<h1 className="p-6">Создание продажи — заглушка</h1>} />
+          <Route path="/sales/new" element={<SalesNewPage />} />
           <Route path="/sales/:id" element={<h1 className="p-6">Карточка продажи — заглушка</h1>} />
         </Routes>
       </SitesContext.Provider>
