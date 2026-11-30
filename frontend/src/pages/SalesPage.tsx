@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { ApiError } from '../api/client';
 import { getSales } from '../api/sales';
 import { useAuth } from '../auth/AuthContext';
@@ -137,6 +137,10 @@ export function SalesPage({ loadSales = getSales }: { loadSales?: SalesLoader } 
   );
 }
 
+function publishedMessage(state: unknown): boolean {
+  return Boolean(state && typeof state === 'object' && 'message' in state && state.message === 'Лот опубликован');
+}
+
 function SalesList({
   context,
   loadSales,
@@ -147,9 +151,17 @@ function SalesList({
   canManage: boolean;
 }) {
   const navigate = useNavigate();
+  const location = useLocation();
+  const published = publishedMessage(location.state);
   const [attempt, setAttempt] = useState(0);
   const [typeFilter, setTypeFilter] = useState<SaleTypeFilter>('all');
   const [statusFilter, setStatusFilter] = useState<SaleStatusFilter>('all');
+
+  useEffect(() => {
+    if (!published) return;
+    const timer = window.setTimeout(() => navigate('/sales', { replace: true, state: null }), 4000);
+    return () => window.clearTimeout(timer);
+  }, [published, navigate]);
 
   return (
     <section className="min-h-full bg-[#F2F2F7] p-4 md:p-6" aria-label="Продажи">
@@ -161,6 +173,11 @@ function SalesList({
           </Link>
         )}
       </div>
+      {published && (
+        <p role="status" className="mt-4 rounded-xl bg-green-50 px-4 py-3 text-sm font-semibold text-green-800">
+          Лот опубликован
+        </p>
+      )}
 
       <div className="mt-5 flex flex-wrap items-end gap-3">
         <label className="flex flex-col gap-1 text-xs font-semibold uppercase tracking-wide text-gray-500">
