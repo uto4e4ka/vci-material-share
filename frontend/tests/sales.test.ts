@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { ApiError } from '../src/api/client.ts';
+import { getSales, salesForContext } from '../src/api/salesList.ts';
 import {
   SALE_STATUS_LABELS,
   SALE_TYPE_LABELS,
@@ -73,4 +75,168 @@ test('changing context can cancel the pending mock load', async () => {
   const pending = loadMockSales(personal, { sale_type: 'all', status: 'all' }, controller.signal);
   controller.abort();
   await assert.rejects(pending, { name: 'AbortError' });
+});
+
+const ownUser = { userId: 'user-1', organizationId: null };
+const ownOrg = { userId: 'user-1', organizationId: 'org-1' };
+
+function saleItem(overrides: Record<string, unknown> = {}) {
+  return {
+    id: 'item-1',
+    warehouse_item_id: 'wh-1',
+    price_per_unit: '350.00',
+    min_quantity: 5,
+    title: 'Кирпич облицовочный М150',
+    quantity: 1200,
+    unit: 'PCS',
+    free_quantity: 1200,
+    site_id: 'site-1',
+    site_name: 'Склад «Южный»',
+    ...overrides,
+  };
+}
+
+function saleRow(overrides: Record<string, unknown> = {}) {
+  return {
+    id: 'sale-1',
+    kind: 'SELL',
+    status: 'ACTIVE',
+    sale_type: 'LOT',
+    owner_user_id: 'user-1',
+    owner_org_id: null,
+    created_by: 'user-1',
+    created_at: '2026-11-20T12:00:00Z',
+    updated_at: '2026-11-20T12:00:00Z',
+    pickup_available: true,
+    delivery_available: false,
+    has_deals: false,
+    has_active_deals: false,
+    items: [saleItem()],
+    ...overrides,
+  };
+}
+
+test('live list reads request status labels and treats a lot deadline as a dash', () => {
+  const [sale] = salesForContext([saleRow({ request_status: 'FULFILLED', status: 'ACTIVE' })], ownUser);
+  assert.equal(sale.status, 'fulfilled');
+  assert.equal(SALE_STATUS_LABELS[sale.status], 'Выполнена');
+  assert.equal(sale.sale_type, 'lot');
+  assert.equal(formatSaleDeadline(sale), '—');
+  assert.equal(sale.items[0].unit, 'pcs');
+  assert.equal(sale.items[0].price_per_unit, 350);
+});
+
+test('deadline_at decides the kind even when sale_type disagrees', () => {
+  const removal = salesForContext([
+    saleRow({ deadline_at: '2026-12-05T18:00:00+03:00', sale_type: 'LOT' }),
+  ], ownUser)[0];
+  assert.equal(removal.sale_type, 'removal');
+  assert.match(formatSaleDeadline(removal), /^\d{2}\.\d{2}\.\d{4} \d{2}:\d{2}$/);
+
+  const lot = salesForContext([
+    saleRow({ deadline_at: null, sale_type: 'REMOVAL' }),
+  ], ownUser)[0];
+  assert.equal(lot.sale_type, 'lot');
+  assert.equal(formatSaleDeadline(lot), '—');
+});
+
+test('sale_type is used only when the response omits deadline_at', () => {
+  const row = saleRow({ sale_type: 'REMOVAL' });
+  const [sale] = salesForContext([row], ownUser);
+  assert.equal(sale.sale_type, 'removal');
+  assert.equal(sale.deadline_at, null);
+  assert.equal(formatSaleDeadline(sale), '—');
+});
+
+test('foreign sales are dropped and the server order stays', () => {
+  const rows = [
+    saleRow({ id: 'cancelled', status: 'CANCELLED', created_at: '2026-11-01T00:00:00Z' }),
+    saleRow({ id: 'foreign', owner_user_id: 'other-user', status: 'ACTIVE', items: [] }),
+    saleRow({ id: 'active', status: 'ACTIVE', created_at: '2026-11-02T00:00:00Z' }),
+    saleRow({ id: 'cancelled' }),
+  ];
+  const sales = salesForContext(rows, ownUser);
+  assert.deepEqual(sales.map((sale) => sale.id), ['cancelled', 'active']);
+  assert.equal(sales[0].status, 'cancelled');
+});
+
+test('organization context keeps only that organization', () => {
+  const rows = [
+    saleRow({ id: 'personal' }),
+    saleRow({ id: 'org', owner_user_id: null, owner_org_id: 'org-1', items: [saleItem({ title: '<b>Цемент</b>' })] }),
+    saleRow({ id: 'other-org', owner_user_id: null, owner_org_id: 'org-2' }),
+  ];
+  assert.deepEqual(salesForContext(rows, ownOrg).map((sale) => sale.id), ['org']);
+  assert.equal(salesForContext(rows, ownOrg)[0].items[0].title, '<b>Цемент</b>');
+  assert.deepEqual(salesForContext(rows, ownUser).map((sale) => sale.id), ['personal']);
+});
+
+test('an empty array is an empty list and a wrapped payload is rejected', () => {
+  assert.deepEqual(salesForContext([], ownUser), []);
+  assert.throws(() => salesForContext({ items: [] }, ownUser), /Некорректный ответ списка продаж/);
+  assert.throws(() => salesForContext([saleRow({ status: 'EXPIRED' })], ownUser), /Некорректный ответ списка продаж/);
+});
+
+async function withFetch(
+  impl: typeof fetch,
+  run: () => Promise<void>,
+) {
+  const original = globalThis.fetch;
+  globalThis.fetch = impl;
+  try {
+    await run();
+  } finally {
+    globalThis.fetch = original;
+  }
+}
+
+test('GET sales uses kind=sell and sends the organization header only for an organization', async () => {
+  const seen: { url: string; headers: Headers; credentials: RequestCredentials | undefined; method: string }[] = [];
+  await withFetch(async (input, init) => {
+    seen.push({
+      url: String(input),
+      headers: new Headers(init?.headers),
+      credentials: init?.credentials,
+      method: init?.method ?? 'GET',
+    });
+    return new Response(JSON.stringify([]), { status: 200 });
+  }, async () => {
+    const signal = new AbortController().signal;
+    await getSales(ownUser, { sale_type: 'all', status: 'all' }, signal);
+    await getSales(ownOrg, { sale_type: 'lot', status: 'active' }, signal);
+  });
+
+  assert.equal(seen[0].url, '/api/v1/requests?kind=sell');
+  assert.equal(seen[0].headers.has('X-Organization-Id'), false);
+  assert.equal(seen[0].headers.has('Authorization'), false);
+  assert.equal(seen[0].credentials, 'include');
+  assert.equal(seen[0].method, 'GET');
+  assert.equal(seen[0].url.includes('user-1'), false);
+
+  assert.equal(seen[1].url, '/api/v1/requests?kind=sell&sale_type=lot&status=active');
+  assert.equal(seen[1].headers.get('X-Organization-Id'), 'org-1');
+  assert.equal(seen[1].headers.has('Authorization'), false);
+});
+
+test('401 and 403 from the sales list stay API errors', async () => {
+  for (const status of [401, 403]) {
+    await withFetch(async () => new Response(JSON.stringify({ message: 'Нет доступа' }), { status }), async () => {
+      await assert.rejects(getSales(ownUser, {}, new AbortController().signal), (error) => {
+        assert.ok(error instanceof ApiError);
+        assert.equal(error.status, status);
+        return true;
+      });
+    });
+  }
+});
+
+test('changing context aborts the previous sales request', async () => {
+  await withFetch(async (_input, init) => new Promise((_resolve, reject) => {
+    init?.signal?.addEventListener('abort', () => reject(new DOMException('Aborted', 'AbortError')));
+  }), async () => {
+    const controller = new AbortController();
+    const pending = getSales(ownUser, {}, controller.signal);
+    controller.abort();
+    await assert.rejects(pending, { name: 'AbortError' });
+  });
 });

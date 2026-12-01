@@ -1,4 +1,4 @@
-// Вымышленные данные для превью и тестов. Живой GET — отдельная задача; здесь допустим мок.
+// Фикстуры превью и тестов. Страница /sales ходит в GET /requests?kind=sell.
 import type { WarehouseUnit } from './mockWarehouse';
 
 export interface SalesContext {
