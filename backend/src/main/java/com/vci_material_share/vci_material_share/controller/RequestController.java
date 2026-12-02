@@ -1,5 +1,6 @@
 package com.vci_material_share.vci_material_share.controller;
 
+import com.vci_material_share.vci_material_share.dto.request.RequestPatchDto;
 import com.vci_material_share.vci_material_share.dto.request.RequestRequestDto;
 import com.vci_material_share.vci_material_share.dto.request.RequestResponseDto;
 import com.vci_material_share.vci_material_share.secure.UserAccessValidator;
@@ -52,5 +53,29 @@ public class RequestController {
             @RequestHeader(value = ORGANIZATION_CONTEXT_HEADER, required = false) String organizationId) {
         return requestService.publicRequest(dto, userAccessValidator.requireKeycloakId(jwt), organizationId);
     }
+
+    @PatchMapping("/{id}")
+    public RequestResponseDto patchRequest(
+            @PathVariable String id,
+            @RequestBody @Valid RequestPatchDto patch,
+            @AuthenticationPrincipal Jwt jwt,
+            @RequestHeader(value = ORGANIZATION_CONTEXT_HEADER, required = false) String organizationId) {
+        return requestService.patchRequest(
+                id, patch,
+                userAccessValidator.requireKeycloakId(jwt),
+                organizationId);
+    }
+
+    @PostMapping("/{id}/cancel")
+    public RequestResponseDto cancelRequest(
+            @PathVariable String id,
+            @AuthenticationPrincipal Jwt jwt,
+            @RequestHeader(value = ORGANIZATION_CONTEXT_HEADER, required = false) String organizationId) {
+        return requestService.cancelRequest(
+                id,
+                userAccessValidator.requireKeycloakId(jwt),
+                organizationId);
+    }
+
 
 }
