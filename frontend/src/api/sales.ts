@@ -1,5 +1,4 @@
 import {
-  loadMockSales,
   type Sale,
   type SalesContext,
   type SalesLoader,
@@ -13,8 +12,7 @@ import {
 } from '../data/mockLotCreate';
 import type { CreateLotBody } from '../sales/lotDraft';
 
-// Живой GET /requests?kind=sell — задача 9. Здесь допустим мок.
-export const getSales: SalesLoader = (context, query, signal) => loadMockSales(context, query, signal);
+export { getSales, salesForContext } from './salesList.ts';
 
 // Свободные позиции для мастера. Живой список — контракт Склада; здесь мок.
 export const getFreeWarehouseItems: FreeItemsLoader = (context, signal) =>
