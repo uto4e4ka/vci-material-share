@@ -12,9 +12,7 @@ import com.vci_material_share.vci_material_share.domain.WarehousItem;
 import com.vci_material_share.vci_material_share.domain.enum_custom.DealStatus;
 import com.vci_material_share.vci_material_share.domain.enum_custom.RequestKind;
 import com.vci_material_share.vci_material_share.domain.enum_custom.RequestStatus;
-import com.vci_material_share.vci_material_share.dto.request.RequestItemRequestDto;
-import com.vci_material_share.vci_material_share.dto.request.RequestRequestDto;
-import com.vci_material_share.vci_material_share.dto.request.RequestResponseDto;
+import com.vci_material_share.vci_material_share.dto.request.*;
 import com.vci_material_share.vci_material_share.dto.site.SiteContextDto;
 import com.vci_material_share.vci_material_share.mapper.RequestMapper;
 import com.vci_material_share.vci_material_share.repository.DealRepository;
@@ -23,6 +21,7 @@ import com.vci_material_share.vci_material_share.repository.RequestRepository;
 import com.vci_material_share.vci_material_share.repository.WarehouseItemRepository;
 import com.vci_material_share.vci_material_share.secure.UserAccessValidator;
 import com.vci_material_share.vci_material_share.specification.RequestSpecification;
+import jakarta.ws.rs.BadRequestException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.jpa.domain.Specification;
@@ -30,6 +29,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.time.OffsetDateTime;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -159,16 +159,21 @@ public class RequestService {
 
         Request request = findRequestSaleInContext(id, context);
 
+        return requestBuilder(request);
+    }
+
+    private RequestResponseDto requestBuilder(Request request)
+    {
         List<RequestItem> items = requestItemRepository.findByRequest_Id(request.getId());
 
         Map<UUID, BigDecimal> confirmedQtyByItemId = items.isEmpty()
                 ? Map.of()
                 : dealRepository.sumConfirmedQuantityBySellItemIds(
                         items.stream().map(RequestItem::getId).toList(), DealStatus.CONFIRMED)
-                        .stream()
-                        .collect(Collectors.toMap(
-                                DealRepository.ConfirmedQtyByItem::getItemId,
-                                DealRepository.ConfirmedQtyByItem::getTotal));
+                .stream()
+                .collect(Collectors.toMap(
+                        DealRepository.ConfirmedQtyByItem::getItemId,
+                        DealRepository.ConfirmedQtyByItem::getTotal));
 
         boolean hasDeals = dealRepository.existsBySellItem_Request_Id(request.getId());
         boolean hasActiveDeals = dealRepository.existsBySellItem_Request_IdAndStatusIn(
@@ -264,6 +269,107 @@ public class RequestService {
 
         return request.getOwnerUser() != null
                 && context.getUser().getId().equals(request.getOwnerUser().getId());
+    }
+
+    @Transactional
+    public RequestResponseDto patchRequest(String requestId,
+                                            List<RequestItemPatchDto> patch,
+                                            String keycloakId,
+                                            String organizationId) {
+
+        SiteContextDto context = userAccessValidator.resolveContext(organizationId, keycloakId);
+        userAccessValidator.requireNotAdmin(context.getUser());
+
+        UUID id = UuidUtils.parseUuid(requestId, "id");
+
+        Request request = requestRepository.findOne(
+                        RequestSpecification.filter(context, RequestKind.SELL, null, null)
+                                .and((root, q, cb) -> cb.equal(root.get("id"), id)))
+                .orElseThrow(() -> new NotFoundException("Request not found"));
+
+        if (request.getStatus() != RequestStatus.ACTIVE) {
+            throw new ConflictException("Lot unavailable");
+        }
+
+        boolean hasDeals = dealRepository.existsBySellItem_Request_Id(id);
+        if (hasDeals) {
+            throw new ConflictException("Can't patch: lot has deals");
+        }
+
+        List<RequestItemPatchDto> patches = patch != null ? patch : List.of();
+
+        if (!patches.isEmpty()) {
+            // загружаем строки лота
+            Map<UUID, RequestItem> itemsById = requestItemRepository
+                    .findByRequest_Id(id)
+                    .stream()
+                    .collect(Collectors.toMap(RequestItem::getId, i -> i));
+
+            for (RequestItemPatchDto p : patches) {
+                RequestItem item = itemsById.get(p.getId());
+                if (item == null) {
+                    throw new BadRequestException("Not belongs to lot");
+                }
+
+                if (p.getPricePerUnit() != null && p.getPricePerUnit().compareTo(BigDecimal.ZERO) <= 0) {
+                    throw new BusinessException("Quantity must be greater than zero");
+                }
+
+                if (p.getMinQuantity() != null) {
+                    if (p.getMinQuantity().compareTo(BigDecimal.ZERO) <= 0) {
+                        throw new BusinessException("Min Quantity must be greater than zero");
+                    }
+                    BigDecimal stock = item.getWarehouseItem().getQuantity();
+                    if (stock != null && p.getMinQuantity().compareTo(stock) > 0) {
+                        throw new BusinessException("Must be greater than zero");
+                    }
+                }
+            }
+
+            for (RequestItemPatchDto p : patches) {
+                RequestItem item = itemsById.get(p.getId());
+                if (p.getPricePerUnit() != null) {
+                    item.setPricePerUnit(p.getPricePerUnit());
+                }
+                if (p.getMinQuantity() != null) {
+                    item.setMinQuantity(p.getMinQuantity());
+                }
+            }
+            requestItemRepository.saveAll(itemsById.values());
+        }
+        return requestBuilder(request);
+    }
+
+    @Transactional
+    public RequestResponseDto cancelRequest(String requestId,
+                                            String keycloakId,
+                                            String organizationId) {
+
+        SiteContextDto context = userAccessValidator.resolveContext(organizationId, keycloakId);
+        userAccessValidator.requireNotAdmin(context.getUser());
+
+        UUID id = UuidUtils.parseUuid(requestId, "id");
+
+        Request request = findRequestSaleInContext(requestId, context);
+
+        if (request.getStatus() != RequestStatus.ACTIVE) {
+            throw new ConflictException("Request unavailable");
+        }
+
+        boolean hasActiveDeals = dealRepository.existsBySellItem_Request_IdAndStatusIn(
+                id,
+                List.of(DealStatus.PROPOSED, DealStatus.REQUESTED, DealStatus.CONFIRMED));
+        if (hasActiveDeals) {
+            throw new ConflictException("Unable to cancel: request has active deals");
+        }
+
+        request.setStatus(RequestStatus.CANCELLED);
+        request.setUpdatedAt(OffsetDateTime.now());
+        requestRepository.saveAndFlush(request);
+
+        requestItemRepository.updateStatusByRequestId(id, RequestStatus.CANCELLED);
+
+        return requestBuilder(request);
     }
 
 }
