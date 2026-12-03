@@ -1,9 +1,9 @@
-// Вымышленные данные мастера лота. Живой POST — задача 10; здесь допустим мок.
-import { ApiError } from '../api/client';
-import type { CreateLotBody } from '../sales/lotDraft';
-import { LOT_ERROR, assertLotBodyHasNoForbiddenFields, isFreeWarehouseItem } from '../sales/lotDraft';
-import { mockWarehouse, type WarehouseContext, type WarehouseItem, type WarehouseSnapshot } from './mockWarehouse';
-import type { SalesContext } from './mockSales';
+// Вымышленные данные превью и тестов. Страница /sales/new ходит в GET /warehouse/items и POST /requests.
+import { ApiError } from '../api/client.ts';
+import type { CreateLotBody } from '../sales/lotDraft.ts';
+import { LOT_ERROR, assertLotBodyHasNoForbiddenFields, isFreeWarehouseItem } from '../sales/lotDraft.ts';
+import { mockWarehouse, type WarehouseContext, type WarehouseItem, type WarehouseSnapshot } from './mockWarehouse.ts';
+import type { SalesContext } from './mockSales.ts';
 
 export type FreeItemsLoader = (context: WarehouseContext, signal: AbortSignal) => Promise<WarehouseItem[]>;
 

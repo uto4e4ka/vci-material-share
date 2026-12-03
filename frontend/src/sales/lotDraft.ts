@@ -148,3 +148,113 @@ export function assertLotBodyHasNoForbiddenFields(body: Record<string, unknown>)
     if (key in body) throw new Error(`Forbidden field in lot body: ${key}`);
   }
 }
+
+const GENERIC_API = /^Ошибка запроса \(\d+\)$/;
+
+function appendMessage(current: string | undefined, message: string): string {
+  if (!current) return message;
+  if (current === message || current.includes(message)) return current;
+  return `${current}. ${message}`;
+}
+
+function fieldName(raw: string): { index: number | null; name: string } | null {
+  const match = raw.trim().match(/^(?:items\[(\d+)\]\.)?([A-Za-z][A-Za-z0-9_]*)$/);
+  if (!match) return null;
+  return {
+    index: match[1] == null ? null : Number(match[1]),
+    name: match[2].replace(/_/g, '').toLowerCase(),
+  };
+}
+
+function assignLine(
+  fields: LotFieldErrors,
+  lineIds: readonly string[],
+  index: number | null,
+  key: 'price_per_unit' | 'min_quantity',
+  message: string,
+): boolean {
+  const targets = index == null ? [...lineIds] : (lineIds[index] ? [lineIds[index]] : []);
+  if (!targets.length) return false;
+  fields.lines ??= {};
+  for (const id of targets) {
+    const row = fields.lines[id] ?? {};
+    row[key] = appendMessage(row[key], message);
+    fields.lines[id] = row;
+  }
+  return true;
+}
+
+function assignFieldKey(fields: LotFieldErrors, lineIds: readonly string[], key: string, message: string): boolean {
+  const parsed = fieldName(key);
+  if (!parsed) return false;
+  if (parsed.name === 'items' || parsed.name === 'warehouseitemid') {
+    fields.items = appendMessage(fields.items, message);
+    return true;
+  }
+  if (parsed.name === 'pickupavailable' || parsed.name === 'deliveryavailable') {
+    fields.pickup = appendMessage(fields.pickup, message);
+    return true;
+  }
+  if (parsed.name === 'priceperunit') return assignLine(fields, lineIds, parsed.index, 'price_per_unit', message);
+  if (parsed.name === 'minquantity') return assignLine(fields, lineIds, parsed.index, 'min_quantity', message);
+  return false;
+}
+
+function applyKnownMessage(fields: LotFieldErrors, lineIds: readonly string[], message: string): boolean {
+  if (message === LOT_ERROR.noItems || message === LOT_ERROR.unavailable) {
+    fields.items = appendMessage(fields.items, message);
+    return true;
+  }
+  if (message === LOT_ERROR.pickup) {
+    fields.pickup = appendMessage(fields.pickup, message);
+    return true;
+  }
+  if (message === LOT_ERROR.price) return assignLine(fields, lineIds, null, 'price_per_unit', message);
+  if (message === LOT_ERROR.minQty) return assignLine(fields, lineIds, null, 'min_quantity', message);
+  return false;
+}
+
+function hasLotFieldErrors(fields: LotFieldErrors): boolean {
+  return Boolean(fields.items || fields.pickup || (fields.lines && Object.keys(fields.lines).length));
+}
+
+// 400 §6.2: известный текст и fields с именем поля садятся на контрол. Срок и запрещённые поля остаются плашкой — в мастере лота их нет.
+export function lotFieldErrors(
+  body: unknown,
+  lineIds: readonly string[],
+): { fields: LotFieldErrors; message?: string } {
+  const fields: LotFieldErrors = {};
+  const banners: string[] = [];
+  if (!body || typeof body !== 'object') return { fields };
+
+  if ('fields' in body && body.fields && typeof body.fields === 'object' && !Array.isArray(body.fields)) {
+    for (const [key, raw] of Object.entries(body.fields)) {
+      if (typeof raw !== 'string' || !raw.trim()) continue;
+      const message = raw.trim();
+      if (!assignFieldKey(fields, lineIds, key, message) && !applyKnownMessage(fields, lineIds, message)) {
+        banners.push(message);
+      }
+    }
+  }
+
+  if ('message' in body && typeof body.message === 'string' && body.message.trim()) {
+    const message = body.message.trim();
+    if (!applyKnownMessage(fields, lineIds, message) && !banners.includes(message)) banners.push(message);
+  }
+
+  return { fields, message: banners.join(' ') || undefined };
+}
+
+export function lotConflictMessage(message: string): string {
+  const text = message.trim();
+  if (!text || GENERIC_API.test(text)) return LOT_ERROR.conflict;
+  return text;
+}
+
+export function lotErrorBanner(fallback: string, mapped: { fields: LotFieldErrors; message?: string }): string {
+  if (mapped.message) return mapped.message;
+  if (hasLotFieldErrors(mapped.fields)) return '';
+  const text = fallback.trim();
+  if (!text || GENERIC_API.test(text)) return 'Проверьте поля формы';
+  return text;
+}

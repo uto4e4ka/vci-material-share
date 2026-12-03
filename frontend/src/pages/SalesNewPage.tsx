@@ -18,6 +18,9 @@ import {
   emptyLotDraft,
   isLotDraftDirty,
   linesFromItems,
+  lotConflictMessage,
+  lotErrorBanner,
+  lotFieldErrors,
   validateLotDraft,
   type LotDraft,
   type LotFieldErrors,
@@ -236,7 +239,7 @@ function LotForm({
 
   const onPublish = (event: FormEvent) => {
     event.preventDefault();
-    if (savingRef.current) return;
+    if (savingRef.current || availableIds.size === 0) return;
     const next = validateLotDraft({ ...draft, branch: 'lot' }, availableIds);
     setErrors(next);
     if (Object.keys(next).length) return;
@@ -274,11 +277,13 @@ function LotForm({
           return;
         }
         if (error instanceof ApiError && error.status === 409) {
-          setSubmitError(error.message || LOT_ERROR.conflict);
+          setSubmitError(lotConflictMessage(error.message));
           return;
         }
         if (error instanceof ApiError && error.status === 400) {
-          setSubmitError(error.message || 'Проверьте поля формы');
+          const mapped = lotFieldErrors(error.body, draft.lines.map((line) => line.warehouse_item_id));
+          setErrors(mapped.fields);
+          setSubmitError(lotErrorBanner(error.message, mapped));
           return;
         }
         setSubmitError('Не удалось опубликовать лот. Повторите попытку.');
@@ -508,7 +513,7 @@ function LotForm({
                 </div>
               </dl>
               <div className="mt-6 space-y-3">
-                <button type="submit" className={primary} disabled={saving}>
+                <button type="submit" className={primary} disabled={saving || availableIds.size === 0}>
                   {saving ? 'Публикация…' : 'Опубликовать лот'}
                 </button>
                 <Link to="/sales" className={secondary}>
