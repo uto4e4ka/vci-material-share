@@ -273,7 +273,7 @@ public class RequestService {
 
     @Transactional
     public RequestResponseDto patchRequest(String requestId,
-                                            RequestPatchDto patch,
+                                            List<RequestItemPatchDto> patch,
                                             String keycloakId,
                                             String organizationId) {
 
@@ -296,7 +296,7 @@ public class RequestService {
             throw new ConflictException("Can't patch: lot has deals");
         }
 
-        List<RequestItemPatchDto> patches = patch.getItems() != null ? patch.getItems() : List.of();
+        List<RequestItemPatchDto> patches = patch != null ? patch : List.of();
 
         if (!patches.isEmpty()) {
             // загружаем строки лота
@@ -312,16 +312,16 @@ public class RequestService {
                 }
 
                 if (p.getPricePerUnit() != null && p.getPricePerUnit().compareTo(BigDecimal.ZERO) <= 0) {
-                    throw new BadRequestException("Quantity must be greater than zero");
+                    throw new BusinessException("Quantity must be greater than zero");
                 }
 
                 if (p.getMinQuantity() != null) {
                     if (p.getMinQuantity().compareTo(BigDecimal.ZERO) <= 0) {
-                        throw new BadRequestException("Min Quantity must be greater than zero");
+                        throw new BusinessException("Min Quantity must be greater than zero");
                     }
                     BigDecimal stock = item.getWarehouseItem().getQuantity();
                     if (stock != null && p.getMinQuantity().compareTo(stock) > 0) {
-                        throw new BadRequestException("Must be greater than zero");
+                        throw new BusinessException("Must be greater than zero");
                     }
                 }
             }

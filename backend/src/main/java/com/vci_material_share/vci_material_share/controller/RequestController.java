@@ -1,6 +1,6 @@
 package com.vci_material_share.vci_material_share.controller;
 
-import com.vci_material_share.vci_material_share.dto.request.RequestPatchDto;
+import com.vci_material_share.vci_material_share.dto.request.RequestItemPatchDto;
 import com.vci_material_share.vci_material_share.dto.request.RequestRequestDto;
 import com.vci_material_share.vci_material_share.dto.request.RequestResponseDto;
 import com.vci_material_share.vci_material_share.secure.UserAccessValidator;
@@ -57,7 +57,7 @@ public class RequestController {
     @PatchMapping("/{id}")
     public RequestResponseDto patchRequest(
             @PathVariable String id,
-            @RequestBody @Valid RequestPatchDto patch,
+            @RequestBody @Valid List<RequestItemPatchDto> patch,
             @AuthenticationPrincipal Jwt jwt,
             @RequestHeader(value = ORGANIZATION_CONTEXT_HEADER, required = false) String organizationId) {
         return requestService.patchRequest(
