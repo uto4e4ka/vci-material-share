@@ -1,7 +1,8 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { ApiError } from '../api/client';
 import { getSales } from '../api/sales';
+import { cancelLot, type SaleCanceller } from '../api/salesCancel';
 import { useAuth } from '../auth/AuthContext';
 import { redirectToKeycloak } from '../auth/keycloak';
 import { saveReturnPath } from '../auth/returnPath';
@@ -23,6 +24,7 @@ import {
   type SalesContext,
   type SalesLoader,
 } from '../data/mockSales';
+import { lotCancellationAction, lotCancellationFailure } from '../sales/lotCancellation';
 
 const primary =
   'inline-flex min-h-11 items-center justify-center rounded-xl bg-green-600 px-4 text-sm font-semibold text-white hover:bg-green-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-green-600';
@@ -88,7 +90,10 @@ function reservedHint(sale: Sale): string | null {
   return `${reserved.toLocaleString('ru-RU', { maximumFractionDigits: 2 })} в резерве`;
 }
 
-export function SalesPage({ loadSales = getSales }: { loadSales?: SalesLoader } = {}) {
+export function SalesPage({ loadSales = getSales, cancelSale = cancelLot }: {
+  loadSales?: SalesLoader;
+  cancelSale?: SaleCanceller;
+} = {}) {
   const { status, me } = useAuth();
   const { organizationId } = useSitesContext();
 
@@ -132,6 +137,7 @@ export function SalesPage({ loadSales = getSales }: { loadSales?: SalesLoader } 
       key={`${me.user.id}:${organizationId ?? 'personal'}:${role}`}
       context={{ userId: me.user.id, organizationId }}
       loadSales={loadSales}
+      cancelSale={cancelSale}
       canManage={role === 'user'}
     />
   );
@@ -144,10 +150,12 @@ function publishedMessage(state: unknown): boolean {
 function SalesList({
   context,
   loadSales,
+  cancelSale,
   canManage,
 }: {
   context: SalesContext;
   loadSales: SalesLoader;
+  cancelSale: SaleCanceller;
   canManage: boolean;
 }) {
   const navigate = useNavigate();
@@ -156,6 +164,52 @@ function SalesList({
   const [attempt, setAttempt] = useState(0);
   const [typeFilter, setTypeFilter] = useState<SaleTypeFilter>('all');
   const [statusFilter, setStatusFilter] = useState<SaleStatusFilter>('all');
+  const [selectedLot, setSelectedLot] = useState<Sale | null>(null);
+  const [cancelling, setCancelling] = useState(false);
+  const [cancelNotice, setCancelNotice] = useState<{ success: boolean; message: string } | null>(null);
+  const dialogRef = useRef<HTMLDialogElement>(null);
+  const cancellingRef = useRef<AbortController | null>(null);
+
+  // SalesList remounts when the organization, user or role changes.
+  useEffect(() => () => cancellingRef.current?.abort(), []);
+
+  useEffect(() => {
+    if (selectedLot) dialogRef.current?.showModal();
+  }, [selectedLot]);
+
+  function openCancelDialog(sale: Sale) {
+    setCancelNotice(null);
+    setSelectedLot(sale);
+  }
+
+  async function confirmCancellation() {
+    if (!selectedLot || cancellingRef.current) return;
+
+    const controller = new AbortController();
+    cancellingRef.current = controller;
+    setCancelling(true);
+    try {
+      await cancelSale(selectedLot.id, context.organizationId, controller.signal);
+      if (controller.signal.aborted) return;
+      setCancelNotice({ success: true, message: 'Лот снят с публикации' });
+      setAttempt((value) => value + 1);
+    } catch (error) {
+      if (controller.signal.aborted) return;
+      const failure = lotCancellationFailure(error);
+      if (failure.kind === 'login') {
+        saveReturnPath('/sales');
+        redirectToKeycloak('login');
+      } else {
+        setCancelNotice({ success: false, message: failure.message });
+      }
+    } finally {
+      cancellingRef.current = null;
+      if (!controller.signal.aborted) {
+        dialogRef.current?.close();
+        setCancelling(false);
+      }
+    }
+  }
 
   useEffect(() => {
     if (!published) return;
@@ -176,6 +230,16 @@ function SalesList({
       {published && (
         <p role="status" className="mt-4 rounded-xl bg-green-50 px-4 py-3 text-sm font-semibold text-green-800">
           Лот опубликован
+        </p>
+      )}
+      {cancelNotice && (
+        <p
+          role={cancelNotice.success ? 'status' : 'alert'}
+          className={`mt-4 rounded-xl px-4 py-3 text-sm font-semibold ${cancelNotice.success
+            ? 'bg-green-50 text-green-800'
+            : 'bg-red-50 text-red-800'}`}
+        >
+          {cancelNotice.message}
         </p>
       )}
 
@@ -225,7 +289,38 @@ function SalesList({
           setStatusFilter('all');
         }}
         openSale={(id) => navigate(`/sales/${encodeURIComponent(id)}`)}
+        openCancelDialog={openCancelDialog}
       />
+      <dialog
+        ref={dialogRef}
+        aria-labelledby="sales-cancel-title"
+        aria-describedby="sales-cancel-description"
+        onCancel={(event) => {
+          if (cancellingRef.current) event.preventDefault();
+        }}
+        onClose={() => setSelectedLot(null)}
+        className="m-auto w-[calc(100%-2rem)] max-w-lg rounded-2xl border border-gray-200 p-6 backdrop:bg-black/40"
+      >
+        <h2 id="sales-cancel-title" className="text-xl font-semibold">
+          Снять лот {selectedLot && displaySaleNumber(selectedLot.id)} с публикации?
+        </h2>
+        <p id="sales-cancel-description" className="mt-3 text-gray-700">
+          Статус изменится на «Отменена», лот исчезнет с карты, а позиции вернутся на склад со статусом «Свободна». Действие необратимо.
+        </p>
+        <div className="mt-5 flex flex-wrap justify-end gap-3" aria-busy={cancelling}>
+          <button type="button" className={secondary} disabled={cancelling} onClick={() => dialogRef.current?.close()}>
+            Отмена
+          </button>
+          <button
+            type="button"
+            className="min-h-11 rounded-xl bg-red-600 px-4 text-sm font-semibold text-white hover:bg-red-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-600 disabled:cursor-not-allowed disabled:opacity-50"
+            disabled={cancelling}
+            onClick={() => void confirmCancellation()}
+          >
+            {cancelling ? 'Снятие…' : 'Снять с публикации'}
+          </button>
+        </div>
+      </dialog>
     </section>
   );
 }
@@ -239,6 +334,7 @@ function SalesContent({
   retry,
   resetFilters,
   openSale,
+  openCancelDialog,
 }: {
   context: SalesContext;
   loadSales: SalesLoader;
@@ -248,6 +344,7 @@ function SalesContent({
   retry: () => void;
   resetFilters: () => void;
   openSale: (id: string) => void;
+  openCancelDialog: (sale: Sale) => void;
 }) {
   const [result, setResult] = useState<Result>({ status: 'loading' });
   const [expandedId, setExpandedId] = useState<string | null>(null);
@@ -366,8 +463,8 @@ function SalesContent({
                 const first = sale.items[0];
                 const multi = sale.items.length > 1;
                 const expanded = expandedId === sale.id;
-                const canUnpublish = sale.status === 'active';
-                const unpublishLocked = canUnpublish && sale.has_active_deals;
+                const cancelAction = lotCancellationAction(canManage, sale);
+                const unpublishLocked = cancelAction === 'locked';
                 return (
                   <tr
                     key={sale.id}
@@ -437,18 +534,16 @@ function SalesContent({
                     </td>
                     <td className="whitespace-nowrap p-4 text-gray-600">{formatSaleDeadline(sale)}</td>
                     <td className="p-4" onClick={(event) => event.stopPropagation()}>
-                      {canManage && canUnpublish ? (
+                      {cancelAction !== 'hidden' ? (
                         <div className="flex min-w-[11rem] flex-col gap-1">
                           <button
                             type="button"
                             className={secondary}
                             disabled={unpublishLocked}
                             title={unpublishLocked ? UNPUBLISH_LOCKED_HINT : undefined}
-                            aria-disabled={unpublishLocked}
-                            onClick={() => {
-                              if (unpublishLocked) return;
-                              // Снятие с публикации — отдельный контракт; на списке показываем правило §5.6.
-                              openSale(sale.id);
+                            onClick={(event) => {
+                              event.stopPropagation();
+                              openCancelDialog(sale);
                             }}
                           >
                             Снять с публикации
