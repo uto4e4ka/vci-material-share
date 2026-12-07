@@ -87,7 +87,7 @@ function statusOf(row: Record<string, unknown>): SaleStatus {
   return status;
 }
 
-function isOwn(row: Record<string, unknown>, context: SalesContext): boolean {
+export function isSaleOwner(row: Record<string, unknown>, context: SalesContext): boolean {
   const ownerUserId = optionalId(row.owner_user_id);
   const ownerOrgId = optionalId(row.owner_org_id);
   if (context.organizationId) {
@@ -114,7 +114,7 @@ function saleItem(value: unknown): Sale['items'][number] {
   };
 }
 
-function sale(value: unknown): Sale {
+export function parseSale(value: unknown): Sale {
   if (!value || typeof value !== 'object') invalid();
   const row = value as Record<string, unknown>;
   if (!Array.isArray(row.items)) invalid();
@@ -139,8 +139,8 @@ export function salesForContext(value: unknown, context: SalesContext): Sale[] {
   for (const entry of value) {
     if (!entry || typeof entry !== 'object') invalid();
     const row = entry as Record<string, unknown>;
-    if (!isOwn(row, context)) continue;
-    const parsed = sale(entry);
+    if (!isSaleOwner(row, context)) continue;
+    const parsed = parseSale(entry);
     if (ids.has(parsed.id)) continue;
     ids.add(parsed.id);
     sales.push(parsed);
@@ -155,7 +155,7 @@ function listQuery(query: SalesQuery): string {
   return params.toString();
 }
 
-function contextHeaders(organizationId: string | null): HeadersInit {
+export function salesContextHeaders(organizationId: string | null): HeadersInit {
   return organizationId ? { 'X-Organization-Id': organizationId } : {};
 }
 
@@ -163,7 +163,7 @@ function contextHeaders(organizationId: string | null): HeadersInit {
 export const getSales: SalesLoader = async (context, query, signal) => {
   const value = await apiFetch<unknown>(`/requests?${listQuery(query)}`, {
     signal,
-    headers: contextHeaders(context.organizationId),
+    headers: salesContextHeaders(context.organizationId),
   });
   return salesForContext(value, context);
 };
