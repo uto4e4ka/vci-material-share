@@ -19,9 +19,14 @@ export function mockWarehouse(context: WarehouseContext): WarehouseSnapshot {
     : { owner_user_id: context.userId, owner_org_id: null };
   const prefix = context.organizationId ?? context.userId;
   const site = context.organizationId ? 'Учебный склад организации' : 'Учебный склад';
+  const siteB = context.organizationId ? 'База организации «Северная»' : 'База «Северная»';
   return { has_active_sites: true, items: [
-    { id: `${prefix}-brick`, title: 'Учебный кирпич', category_name: 'Кирпич', quantity: 240, unit: 'pcs',
+    { id: `${prefix}-brick`, title: 'Кирпич облицовочный М150 (красный)', category_name: 'Кирпич', quantity: 1200, unit: 'pcs',
       length_cm: 25, width_cm: 12, height_cm: 7, site_name: site, ui_status_label: 'свободна', ...owner },
+    { id: `${prefix}-cement`, title: 'Цемент ПЦ 500 Д0 (мешки 50 кг)', category_name: 'Сухие смеси', quantity: 120, unit: 'bag',
+      length_cm: 50, width_cm: 30, height_cm: 12, site_name: siteB, ui_status_label: 'свободна', ...owner },
+    { id: `${prefix}-rebar`, title: 'Арматура А500С 12 мм', category_name: 'Металлопрокат', quantity: 12, unit: 't',
+      length_cm: 120, width_cm: 120, height_cm: 600, site_name: site, ui_status_label: 'свободна', ...owner },
     { id: `${prefix}-mix`, title: 'Учебная сухая смесь', category_name: 'Сухие смеси', quantity: 12, unit: 'bag',
       length_cm: 50, width_cm: 30, height_cm: 12, site_name: site, ui_status_label: 'в лоте', ...owner },
     { id: `${prefix}-boards`, title: 'Учебные доски', category_name: 'Пиломатериалы', quantity: 1.25, unit: 'm3',

@@ -18,8 +18,12 @@ test('mock snapshots isolate personal, organizations and different users', () =>
 });
 test('supplied labels cover all three statuses; decimal quantity is preserved', () => {
   const { items } = mockWarehouse(personal);
-  assert.deepEqual(items.map((item) => item.ui_status_label), ['свободна', 'в лоте', 'в заявке на вывоз']);
-  assert.equal(items[2].quantity, 1.25);
+  const labels = items.map((item) => item.ui_status_label);
+  assert.ok(labels.includes('свободна'));
+  assert.ok(labels.includes('в лоте'));
+  assert.ok(labels.includes('в заявке на вывоз'));
+  assert.equal(items.filter((item) => item.ui_status_label === 'свободна').length, 3);
+  assert.equal(items.find((item) => item.ui_status_label === 'в заявке на вывоз')?.quantity, 1.25);
 });
 test('live list uses server columns and ui_status_label, and drops a deleted row', () => {
   const snapshot = warehouseItems([{
