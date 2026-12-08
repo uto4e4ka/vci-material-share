@@ -43,7 +43,7 @@ export function getNavItemsForRole(role: MenuRole): NavItem[] {
 export function getActiveNavId(pathname: string): NavItemId | null {
   if (pathname.startsWith('/warehouse')) return 'warehouse';
   if (pathname.startsWith('/sites')) return 'sites';
-  if (pathname.startsWith('/sales') || pathname.startsWith('/create-lot')) return 'sales';
+  if (pathname.startsWith('/sales')) return 'sales';
   if (pathname.startsWith('/purchases')) return 'purchases';
   if (pathname.startsWith('/admin')) return 'admin';
   if (pathname.startsWith('/map')) return 'map';
@@ -68,7 +68,6 @@ export function getPageTitle(pathname: string): string {
   if (pathname.startsWith('/organizations')) return 'Организации';
   if (pathname.startsWith('/planning')) return 'Планирование';
   if (pathname.startsWith('/directory')) return 'Справочник';
-  if (pathname.startsWith('/create-lot')) return 'Создание лота';
   if (pathname.startsWith('/my-lots')) return 'Мои лоты';
   if (pathname.startsWith('/bookings')) return 'Бронирования';
   if (pathname.startsWith('/404')) return 'Страница не найдена';
