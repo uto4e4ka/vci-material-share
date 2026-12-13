@@ -21,6 +21,12 @@ import lombok.NoArgsConstructor;
 public class RequestRequestDto {
     @NotBlank
     private String kind;
+    @JsonProperty("deadline_at")
+    private String deadlineAt;
+    @JsonProperty("desired_date")
+    private String desiredDate;
+    @JsonProperty("desired_time")
+    private String desiredTime;
     @NotNull
     @JsonProperty("pickup_available")
     private Boolean pickupAvailable;

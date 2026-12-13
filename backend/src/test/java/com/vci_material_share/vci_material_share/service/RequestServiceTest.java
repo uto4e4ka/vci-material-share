@@ -16,6 +16,8 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.time.LocalTime;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
@@ -82,6 +84,11 @@ class RequestServiceTest {
     private static final String ITEM_TITLE = "Цемент М500";
     private static final OffsetDateTime CREATED_AT =
             OffsetDateTime.of(2026, 1, 1, 10, 0, 0, 0, ZoneOffset.UTC);
+    private static final OffsetDateTime FUTURE_DEADLINE =
+            OffsetDateTime.now().plusDays(7).withNano(0);
+    private static final LocalDate FUTURE_DESIRED_DATE =
+            FUTURE_DEADLINE.toLocalDate().minusDays(2);
+    private static final LocalTime DESIRED_TIME = LocalTime.of(10, 0);
 
     private static final String EMPTY_ITEMS_MESSAGE = "Выберите хотя бы одну позицию";
     private static final String DUPLICATE_ITEM_MESSAGE = "Позиция уже выбрана";
@@ -93,6 +100,15 @@ class RequestServiceTest {
     private static final String MIN_QUANTITY_MESSAGE =
             "Минимальная партия должна быть больше нуля и не больше остатка";
     private static final String NO_ACCESS_MESSAGE = "Нет доступа";
+    private static final String MISSING_DESIRED_DATE_MESSAGE = "Укажите желаемую дату вывоза";
+    private static final String DESIRED_DATE_WITHOUT_DEADLINE_MESSAGE =
+            "Желаемая дата задаётся только вместе со сроком актуальности";
+    private static final String DESIRED_DATE_AFTER_DEADLINE_MESSAGE =
+            "Желаемая дата не может быть позже срока";
+    private static final String DEADLINE_IN_PAST_MESSAGE = "Срок должен быть позже текущего момента";
+    private static final String DESIRED_DATE_IN_PAST_MESSAGE =
+            "Желаемая дата не может быть раньше сегодняшней";
+    private static final String INVALID_DATE_FORMAT_MESSAGE = "Недопустимый формат даты";
 
     @Mock
     private UserAccessValidator userAccessValidator;
@@ -143,6 +159,9 @@ class RequestServiceTest {
         assertTrue(response.getDeliveryAvailable());
         assertFalse(response.getHasDeals());
         assertFalse(response.getHasActiveDeals());
+        assertNull(response.getDeadlineAt());
+        assertNull(response.getDesiredDate());
+        assertNull(response.getDesiredTime());
 
         assertEquals(1, response.getItems().size());
         RequestItemDto line = response.getItems().get(0);
@@ -377,6 +396,205 @@ class RequestServiceTest {
                 .getAnnotation(Transactional.class);
 
         assertNotNull(transactional, "шапка и строки лота должны сохраняться в одной транзакции");
+    }
+
+    // --- заявка на вывоз ----------------------------------------------------
+
+    @Test
+    void createsRemovalWithDeadlineDesiredDateAndTime() {
+        User user = user(USER_ID);
+        authenticatePersonal(user);
+        WarehousItem item = warehouseItem(ITEM_ID, user, null, "10");
+        stubItemsFound(item);
+        stubPersistence();
+
+        RequestResponseDto response = requestService.publicRequest(
+                removalDto(line(ITEM_ID, "350.00", 5)), KEYCLOAK_ID, null);
+
+        assertEquals(SaleType.REMOVAL, response.getSaleType());
+        assertEquals(RequestStatus.ACTIVE, response.getStatus());
+        assertEquals(FUTURE_DEADLINE.toInstant().toString(), response.getDeadlineAt());
+        assertEquals(FUTURE_DESIRED_DATE.toString(), response.getDesiredDate());
+        assertEquals("10:00", response.getDesiredTime());
+
+        Request saved = savedRequest();
+        assertEquals(RequestKind.SELL, saved.getKind());
+        assertEquals(RequestStatus.ACTIVE, saved.getStatus());
+        assertEquals(FUTURE_DEADLINE, saved.getDeadlineAt());
+        assertEquals(FUTURE_DESIRED_DATE, saved.getDesiredDate());
+        assertEquals(DESIRED_TIME, saved.getDesiredTime());
+
+        RequestItem savedItem = savedItems().get(0);
+        assertEquals(RequestKind.SELL, savedItem.getKind());
+        assertEquals(RequestStatus.ACTIVE, savedItem.getRequestStatus());
+    }
+
+    @Test
+    void createsRemovalWithoutDesiredTime() {
+        User user = user(USER_ID);
+        authenticatePersonal(user);
+        WarehousItem item = warehouseItem(ITEM_ID, user, null, "10");
+        stubItemsFound(item);
+        stubPersistence();
+
+        RequestRequestDto request = removalDto(line(ITEM_ID, "10.00", 1));
+        request.setDesiredTime(null);
+
+        RequestResponseDto response = requestService.publicRequest(request, KEYCLOAK_ID, null);
+
+        assertEquals(SaleType.REMOVAL, response.getSaleType());
+        assertNull(response.getDesiredTime());
+        assertNull(savedRequest().getDesiredTime());
+    }
+
+    @Test
+    void createsRemovalInOrganizationContextWithOrganizationAsOwner() {
+        User user = user(USER_ID);
+        Organization organization = organization(ORG_ID);
+        authenticateOrganization(user, organization);
+        stubItemsFound(warehouseItem(ITEM_ID, null, organization, "4"));
+        stubPersistence();
+
+        RequestResponseDto response = requestService.publicRequest(
+                removalDto(line(ITEM_ID, "20.00", 1)), KEYCLOAK_ID, ORG_ID.toString());
+
+        assertEquals(SaleType.REMOVAL, response.getSaleType());
+        assertEquals(ORG_ID, response.getOwnerOrgId());
+        assertNull(response.getOwnerUserId());
+        assertSame(organization, savedRequest().getOwnerOrganization());
+    }
+
+    @Test
+    void acceptsDesiredDateEqualToDeadlineDate() {
+        User user = user(USER_ID);
+        authenticatePersonal(user);
+        stubItemsFound(warehouseItem(ITEM_ID, user, null, "10"));
+        stubPersistence();
+
+        OffsetDateTime deadline = FUTURE_DESIRED_DATE.atTime(18, 0)
+                .atOffset(FUTURE_DEADLINE.getOffset());
+        RequestRequestDto request = removalDto(line(ITEM_ID, "10.00", 1));
+        request.setDeadlineAt(deadline.toString());
+        request.setDesiredDate(FUTURE_DESIRED_DATE.toString());
+
+        RequestResponseDto response = requestService.publicRequest(request, KEYCLOAK_ID, null);
+
+        assertEquals(FUTURE_DESIRED_DATE.toString(), response.getDesiredDate());
+        assertEquals(deadline, savedRequest().getDeadlineAt());
+    }
+
+    @Test
+    void rejectsRemovalWithoutDesiredDate() {
+        RequestRequestDto request = removalDto(line(ITEM_ID, "10.00", 1));
+        request.setDesiredDate(null);
+        request.setDesiredTime(null);
+
+        assertDatesRejected(request, MISSING_DESIRED_DATE_MESSAGE);
+    }
+
+    @Test
+    void rejectsDesiredDateWithoutDeadline() {
+        RequestRequestDto request = dto(line(ITEM_ID, "10.00", 1));
+        request.setDesiredDate(FUTURE_DESIRED_DATE.toString());
+
+        assertDatesRejected(request, DESIRED_DATE_WITHOUT_DEADLINE_MESSAGE);
+    }
+
+    @Test
+    void rejectsDesiredTimeWithoutDeadline() {
+        RequestRequestDto request = dto(line(ITEM_ID, "10.00", 1));
+        request.setDesiredTime(DESIRED_TIME.toString());
+
+        assertDatesRejected(request, DESIRED_DATE_WITHOUT_DEADLINE_MESSAGE);
+    }
+
+    @Test
+    void rejectsDesiredTimeWithoutDesiredDate() {
+        RequestRequestDto request = removalDto(line(ITEM_ID, "10.00", 1));
+        request.setDesiredDate(null);
+
+        assertDatesRejected(request, MISSING_DESIRED_DATE_MESSAGE);
+    }
+
+    @Test
+    void rejectsDesiredDateAfterDeadline() {
+        RequestRequestDto request = removalDto(line(ITEM_ID, "10.00", 1));
+        request.setDesiredDate(FUTURE_DEADLINE.toLocalDate().plusDays(1).toString());
+
+        assertDatesRejected(request, DESIRED_DATE_AFTER_DEADLINE_MESSAGE);
+    }
+
+    @Test
+    void rejectsDeadlineInPast() {
+        RequestRequestDto request = removalDto(line(ITEM_ID, "10.00", 1));
+        request.setDeadlineAt(OffsetDateTime.now().minusDays(1).withNano(0).toString());
+        request.setDesiredDate(LocalDate.now().toString());
+
+        assertDatesRejected(request, DEADLINE_IN_PAST_MESSAGE);
+    }
+
+    @Test
+    void rejectsDesiredDateInPast() {
+        RequestRequestDto request = removalDto(line(ITEM_ID, "10.00", 1));
+        request.setDesiredDate(LocalDate.now().minusDays(1).toString());
+
+        assertDatesRejected(request, DESIRED_DATE_IN_PAST_MESSAGE);
+    }
+
+    @Test
+    void rejectsInvalidDeadlineFormat() {
+        RequestRequestDto request = removalDto(line(ITEM_ID, "10.00", 1));
+        request.setDeadlineAt("2026-12-05 18:00");
+
+        assertDatesRejected(request, INVALID_DATE_FORMAT_MESSAGE);
+    }
+
+    @Test
+    void rejectsInvalidDesiredDateFormat() {
+        RequestRequestDto request = removalDto(line(ITEM_ID, "10.00", 1));
+        request.setDesiredDate("05.12.2026");
+
+        assertDatesRejected(request, INVALID_DATE_FORMAT_MESSAGE);
+    }
+
+    @Test
+    void rejectsInvalidDesiredTimeFormat() {
+        RequestRequestDto request = removalDto(line(ITEM_ID, "10.00", 1));
+        request.setDesiredTime("10-00");
+
+        assertDatesRejected(request, INVALID_DATE_FORMAT_MESSAGE);
+    }
+
+    @Test
+    void rejectsRemovalWhenItemAlreadyInActiveSale() {
+        User user = user(USER_ID);
+        authenticatePersonal(user);
+        stubItemsFound(warehouseItem(ITEM_ID, user, null, "10"));
+        when(warehouseItemRepository.hasActiveSell(ITEM_ID)).thenReturn(true);
+
+        ConflictException error = assertThrows(ConflictException.class,
+                () -> requestService.publicRequest(
+                        removalDto(line(ITEM_ID, "10.00", 1)), KEYCLOAK_ID, null));
+
+        assertEquals(ITEM_ALREADY_IN_SELL_MESSAGE, error.getMessage());
+        assertNothingPersisted();
+    }
+
+    @Test
+    void rejectsRemovalWithoutDeliveryMethod() {
+        User user = user(USER_ID);
+        authenticatePersonal(user);
+
+        RequestRequestDto request = removalDto(line(ITEM_ID, "10.00", 1));
+        request.setPickupAvailable(false);
+        request.setDeliveryAvailable(false);
+
+        BusinessException error = assertThrows(BusinessException.class,
+                () -> requestService.publicRequest(request, KEYCLOAK_ID, null));
+
+        assertEquals(CHOOSE_PICKUP_METHOD_MESSAGE, error.getMessage());
+        assertNothingPersisted();
+        verifyNoInteractions(warehouseItemRepository);
     }
 
     // --- доступ -------------------------------------------------------------
@@ -730,6 +948,18 @@ class RequestServiceTest {
 
     // --- вспомогательные методы --------------------------------------------
 
+    private void assertDatesRejected(RequestRequestDto request, String message) {
+        User user = user(USER_ID);
+        authenticatePersonal(user);
+
+        BusinessException error = assertThrows(BusinessException.class,
+                () -> requestService.publicRequest(request, KEYCLOAK_ID, null));
+
+        assertEquals(message, error.getMessage());
+        assertNothingPersisted();
+        verifyNoInteractions(warehouseItemRepository);
+    }
+
     private void authenticatePersonal(User user) {
         when(userAccessValidator.requireActiveUser(KEYCLOAK_ID)).thenReturn(user);
         when(userAccessValidator.resolveContext(null, KEYCLOAK_ID))
@@ -794,6 +1024,14 @@ class RequestServiceTest {
                 .deliveryAvailable(true)
                 .items(null)
                 .build();
+    }
+
+    private RequestRequestDto removalDto(RequestItemRequestDto... items) {
+        RequestRequestDto request = dto(items);
+        request.setDeadlineAt(FUTURE_DEADLINE.toString());
+        request.setDesiredDate(FUTURE_DESIRED_DATE.toString());
+        request.setDesiredTime(DESIRED_TIME.toString());
+        return request;
     }
 
     private RequestItemRequestDto line(UUID warehouseItemId, String price, Integer minQuantity) {

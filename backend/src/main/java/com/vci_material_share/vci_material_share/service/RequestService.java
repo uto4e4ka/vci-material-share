@@ -29,7 +29,12 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.time.LocalTime;
 import java.time.OffsetDateTime;
+import java.time.format.DateTimeFormatter;
+import java.time.format.DateTimeParseException;
+import java.time.format.ResolverStyle;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -50,6 +55,17 @@ public class RequestService {
     private static final String CHOOSE_PICKUP_METHOD_MESSAGE = "Выберите хотя бы один способ получения";
     private static final String PRICE_MESSAGE = "Укажите цену больше нуля";
     private static final String MIN_QUANTITY_MESSAGE = "Минимальная партия должна быть больше нуля и не больше остатка";
+    private static final String MISSING_DESIRED_DATE_MESSAGE = "Укажите желаемую дату вывоза";
+    private static final String DESIRED_DATE_WITHOUT_DEADLINE_MESSAGE =
+            "Желаемая дата задаётся только вместе со сроком актуальности";
+    private static final String DESIRED_DATE_AFTER_DEADLINE_MESSAGE = "Желаемая дата не может быть позже срока";
+    private static final String DEADLINE_IN_PAST_MESSAGE = "Срок должен быть позже текущего момента";
+    private static final String DESIRED_DATE_IN_PAST_MESSAGE =
+            "Желаемая дата не может быть раньше сегодняшней";
+    private static final String INVALID_DATE_FORMAT_MESSAGE = "Недопустимый формат даты";
+
+    private static final DateTimeFormatter DESIRED_TIME_FORMATTER =
+            DateTimeFormatter.ofPattern("HH:mm").withResolverStyle(ResolverStyle.STRICT);
 
     private final UserAccessValidator userAccessValidator;
     private final RequestRepository requestRepository;
@@ -65,13 +81,18 @@ public class RequestService {
         userAccessValidator.requireNotAdmin(user);
         SiteContextDto context = userAccessValidator.resolveContext(orgId, keycloakId);
 
-        // Вид заявки: через мастер публикуется только лот
+        // Вид заявки: через мастер публикуется только продажа. Даты превращают
+        // продажу в заявку на вывоз, без них остаётся лот.
         RequestKind kind = RequestKind.fromString(dto.getKind());
         if (kind != RequestKind.SELL)
             throw new BusinessException(INVALID_KIND_MESSAGE);
 
-        // Проверка способов получения
-        if (!Boolean.TRUE.equals(dto.getPickupAvailable()) && !Boolean.TRUE.equals(dto.getDeliveryAvailable()))
+        RemovalDates dates = resolveRemovalDates(dto);
+
+        // Проверка способов получения: оба флага обязательны, хотя бы один true
+        if (dto.getPickupAvailable() == null
+                || dto.getDeliveryAvailable() == null
+                || (!dto.getPickupAvailable() && !dto.getDeliveryAvailable()))
             throw new BusinessException(CHOOSE_PICKUP_METHOD_MESSAGE);
 
         // Проверка позиций
@@ -85,7 +106,13 @@ public class RequestService {
 
         // Сохранение шапки и строк в одной транзакции
         Request request = requestRepository
-                .saveAndFlush(requestMapper.mapToEntity(dto, user, context.getOrganization()));
+                .saveAndFlush(requestMapper.mapToEntity(
+                        dto,
+                        user,
+                        context.getOrganization(),
+                        dates.deadlineAt(),
+                        dates.desiredDate(),
+                        dates.desiredTime()));
 
         List<RequestItem> items = itemsById.entrySet().stream()
                 .map(entry -> requestMapper.mapItemToEntity(
@@ -98,6 +125,68 @@ public class RequestService {
         List<RequestItem> savedItems = requestItemRepository.saveAll(items);
 
         return requestMapper.mapToDto(request, savedItems, Map.of(), false, false);
+    }
+
+    /**
+     * Разбирает даты публикации: без {@code deadline_at} это лот, с ним —
+     * заявка на вывоз. Форматы проверяются здесь, чтобы клиент получал
+     * единый текст «Недопустимый формат даты» вместо ошибки Jackson.
+     */
+    private RemovalDates resolveRemovalDates(RequestRequestDto dto) {
+        boolean hasDeadline = dto.getDeadlineAt() != null;
+        boolean hasDesiredDate = dto.getDesiredDate() != null;
+        boolean hasDesiredTime = dto.getDesiredTime() != null;
+
+        if (!hasDeadline) {
+            if (hasDesiredDate || hasDesiredTime)
+                throw new BusinessException(DESIRED_DATE_WITHOUT_DEADLINE_MESSAGE);
+            return new RemovalDates(null, null, null);
+        }
+
+        OffsetDateTime deadlineAt = parseDeadlineAt(dto.getDeadlineAt());
+        if (!hasDesiredDate)
+            throw new BusinessException(MISSING_DESIRED_DATE_MESSAGE);
+
+        LocalDate desiredDate = parseDesiredDate(dto.getDesiredDate());
+        LocalTime desiredTime = hasDesiredTime ? parseDesiredTime(dto.getDesiredTime()) : null;
+
+        if (!deadlineAt.isAfter(OffsetDateTime.now()))
+            throw new BusinessException(DEADLINE_IN_PAST_MESSAGE);
+
+        if (desiredDate.isBefore(LocalDate.now()))
+            throw new BusinessException(DESIRED_DATE_IN_PAST_MESSAGE);
+
+        if (desiredDate.isAfter(deadlineAt.toLocalDate()))
+            throw new BusinessException(DESIRED_DATE_AFTER_DEADLINE_MESSAGE);
+
+        return new RemovalDates(deadlineAt, desiredDate, desiredTime);
+    }
+
+    private OffsetDateTime parseDeadlineAt(String value) {
+        try {
+            return OffsetDateTime.parse(value.trim(), DateTimeFormatter.ISO_OFFSET_DATE_TIME);
+        } catch (DateTimeParseException e) {
+            throw new BusinessException(INVALID_DATE_FORMAT_MESSAGE);
+        }
+    }
+
+    private LocalDate parseDesiredDate(String value) {
+        try {
+            return LocalDate.parse(value.trim());
+        } catch (DateTimeParseException e) {
+            throw new BusinessException(INVALID_DATE_FORMAT_MESSAGE);
+        }
+    }
+
+    private LocalTime parseDesiredTime(String value) {
+        try {
+            return LocalTime.parse(value.trim(), DESIRED_TIME_FORMATTER);
+        } catch (DateTimeParseException e) {
+            throw new BusinessException(INVALID_DATE_FORMAT_MESSAGE);
+        }
+    }
+
+    private record RemovalDates(OffsetDateTime deadlineAt, LocalDate desiredDate, LocalTime desiredTime) {
     }
 
     public List<RequestResponseDto> getRequests(String kind, String type, String status,
