@@ -1,5 +1,6 @@
 package com.vci_material_share.vci_material_share.dto.request;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.vci_material_share.vci_material_share.Enum.RequestEnum.SaleType;
 import com.vci_material_share.vci_material_share.domain.Request;
@@ -39,6 +40,17 @@ public class RequestResponseDto {
     private Boolean pickupAvailable;
     @JsonProperty("delivery_available")
     private Boolean deliveryAvailable;
+
+    // У лота дат нет: поля не сериализуются, чтобы не менять контракт «Лоты» [BE].
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    @JsonProperty("deadline_at")
+    private String deadlineAt;
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    @JsonProperty("desired_date")
+    private String desiredDate;
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    @JsonProperty("desired_time")
+    private String desiredTime;
 
     @JsonProperty("has_deals")
     private Boolean hasDeals;
