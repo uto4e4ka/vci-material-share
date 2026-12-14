@@ -9,12 +9,47 @@ export type EditField = (typeof EDIT_FIELDS)[number];
 export type EditDraft = Record<string, Record<EditField, string>>;
 export type EditErrors = Record<string, Partial<Record<EditField, string>>>;
 
+export const REMOVAL_EDIT_DEALS = 'Нельзя изменить: по заявке есть сделки';
+export const REMOVAL_CANCEL_DEALS = 'Нельзя снять: по заявке есть активные сделки';
+export const REMOVAL_ACTIVE_DEALS_BANNER = 'По заявке есть активные сделки: изменить заявку и снять её с публикации нельзя.';
+export const REMOVAL_EXPIRED_BANNER = 'Срок истёк. Заявка скрыта с карты';
+export const REMOVAL_BLOCKED_BANNER = 'Заявка заблокирована администратором';
+
 export function lotActions(sale: Pick<SaleDetail, 'sale_type' | 'status' | 'has_deals' | 'has_active_deals'>, canManage: boolean) {
   return {
     visible: canManage && sale.status === 'active' && sale.sale_type === 'lot',
     editReason: sale.has_deals ? EDIT_DEALS : undefined,
     cancelReason: sale.has_active_deals ? CANCEL_DEALS : undefined,
   };
+}
+
+export function removalActions(sale: Pick<SaleDetail, 'sale_type' | 'status' | 'has_deals' | 'has_active_deals'>, canManage: boolean) {
+  return {
+    visible: canManage && sale.sale_type === 'removal' && sale.status === 'active',
+    editReason: sale.has_deals ? REMOVAL_EDIT_DEALS : undefined,
+    cancelReason: sale.has_active_deals ? REMOVAL_CANCEL_DEALS : undefined,
+  };
+}
+
+export function cardActions(sale: Pick<SaleDetail, 'sale_type' | 'status' | 'has_deals' | 'has_active_deals'>, canManage: boolean) {
+  return sale.sale_type === 'removal' ? removalActions(sale, canManage) : lotActions(sale, canManage);
+}
+
+export function removalNotice(sale: Pick<SaleDetail, 'sale_type' | 'status' | 'has_active_deals'>): string | null {
+  if (sale.sale_type !== 'removal') return null;
+  if (sale.status === 'expired') return REMOVAL_EXPIRED_BANNER;
+  if (sale.status === 'blocked') return REMOVAL_BLOCKED_BANNER;
+  if (sale.status === 'active' && sale.has_active_deals) return REMOVAL_ACTIVE_DEALS_BANNER;
+  return null;
+}
+
+// Живые PATCH и снятие заявки на вывоз подключаются отдельными подзадачами.
+export function saleMutationsLive(sale: Pick<SaleDetail, 'sale_type'>) {
+  return sale.sale_type !== 'removal';
+}
+
+export function leavesSaleOnContextChange(contextChanged: boolean, loadState: string) {
+  return contextChanged && loadState === 'notFound';
 }
 
 export function draftFromSale(sale: SaleDetail): EditDraft {

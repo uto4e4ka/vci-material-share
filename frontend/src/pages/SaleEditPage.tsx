@@ -2,17 +2,17 @@ import { useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { Link, Navigate, useParams } from 'react-router-dom';
 import { cancelSale, getSale, updateSale } from '../api/salesEdit';
-import type { SaleDetail } from '../api/salesEdit';
+import type { SaleCardStatus, SaleDetail } from '../api/salesEdit';
 import { useAuth } from '../auth/AuthContext';
 import { redirectToKeycloak } from '../auth/keycloak';
 import { saveReturnPath } from '../auth/returnPath';
 import { menuRoleFromAuth } from '../config/nav';
 import { useSitesContext } from '../context/SitesContext';
 import type { SitesContextValue } from '../context/SitesContext';
-import { displaySaleNumber, SALE_STATUS_LABELS, SALE_TYPE_LABELS } from '../data/mockSales';
+import { displaySaleNumber, formatCalendarDate, formatClockTime, formatSaleDeadline, SALE_STATUS_LABELS, SALE_TYPE_LABELS } from '../data/mockSales';
 import type { SalesContext } from '../data/mockSales';
 import { UNIT_LABELS } from '../data/mockWarehouse';
-import { buildLotPatch, draftFromSale, EDIT_FIELDS, lotActions, saleError } from '../sales/lotEdit';
+import { buildLotPatch, cardActions, draftFromSale, EDIT_FIELDS, leavesSaleOnContextChange, removalNotice, saleError, saleMutationsLive } from '../sales/lotEdit';
 import type { EditDraft, EditErrors } from '../sales/lotEdit';
 
 const card = 'rounded-2xl border border-gray-200 bg-white p-4 md:p-6';
@@ -22,19 +22,32 @@ const secondary = `${button} border border-gray-300 bg-white text-gray-900 enabl
 const danger = `${button} bg-red-600 text-white enabled:hover:bg-red-700`;
 const backLink = 'inline-flex min-h-11 items-center gap-1 text-sm font-medium text-green-700 hover:text-green-800';
 const columns = ['Позиция', 'Площадка', 'Количество к продаже', 'Свободный остаток', 'Цена за единицу, ₽', 'Мин. партия'];
-const statusTone = {
+const statusTone: Record<SaleCardStatus, string> = {
   active: 'bg-green-50 text-green-800',
   fulfilled: 'bg-blue-50 text-blue-800',
   cancelled: 'bg-gray-100 text-gray-700',
   blocked: 'bg-orange-50 text-orange-800',
+  expired: 'bg-red-50 text-red-800',
 };
+
+function statusLabel(status: SaleCardStatus) {
+  return status === 'expired' ? 'Истекла' : SALE_STATUS_LABELS[status];
+}
 
 function login(id: string) {
   saveReturnPath(`/sales/${encodeURIComponent(id)}`);
   redirectToKeycloak('login');
 }
 
-export function SaleEditPage() {
+export function SaleEditPage({
+  loadSale = getSale,
+  saveSale = updateSale,
+  cancelSaleRequest = cancelSale,
+}: {
+  loadSale?: typeof getSale;
+  saveSale?: typeof updateSale;
+  cancelSaleRequest?: typeof cancelSale;
+} = {}) {
   const { id = '' } = useParams();
   const { status, me } = useAuth();
   const { organizationId, beforeContextChangeRef } = useSitesContext();
@@ -67,6 +80,9 @@ export function SaleEditPage() {
       contextChanged={organizationId !== openedOrganization}
       canManage={role === 'user'}
       beforeContextChangeRef={beforeContextChangeRef}
+      loadSale={loadSale}
+      saveSale={saveSale}
+      cancelSaleRequest={cancelSaleRequest}
     />
   );
 }
@@ -78,11 +94,15 @@ type LoadState =
 
 function SaleEditor({
   id, userId, organizationId, contextChanged, canManage, beforeContextChangeRef,
+  loadSale, saveSale, cancelSaleRequest,
 }: SalesContext & {
   id: string;
   contextChanged: boolean;
   canManage: boolean;
   beforeContextChangeRef?: SitesContextValue['beforeContextChangeRef'];
+  loadSale: typeof getSale;
+  saveSale: typeof updateSale;
+  cancelSaleRequest: typeof cancelSale;
 }) {
   const [load, setLoad] = useState<LoadState>({ state: 'loading' });
   const [attempt, setAttempt] = useState(0);
@@ -100,7 +120,7 @@ function SaleEditor({
 
   useEffect(() => {
     const controller = new AbortController();
-    void getSale(id, { userId, organizationId }, controller.signal)
+    void loadSale(id, { userId, organizationId }, controller.signal, { isAdmin: !canManage })
       .then((nextSale) => {
         if (controller.signal.aborted) return;
         setDraft(draftFromSale(nextSale));
@@ -113,7 +133,7 @@ function SaleEditor({
         if (result.state === 'unauthorized') login(id);
       });
     return () => controller.abort();
-  }, [id, userId, organizationId, attempt]);
+  }, [id, userId, organizationId, attempt, canManage, loadSale]);
 
   useEffect(() => () => mutation.current?.abort(), []);
 
@@ -124,11 +144,12 @@ function SaleEditor({
     return () => { beforeContextChangeRef.current = null; };
   }, [beforeContextChangeRef, dirty]);
 
-  const actions = sale && lotActions(sale, canManage);
+  const actions = sale && cardActions(sale, canManage);
+  const notice = sale ? removalNotice(sale) : null;
 
   async function mutate(action: 'save' | 'cancel', event?: FormEvent) {
     event?.preventDefault();
-    if (!sale || !actions?.visible || savingRef.current || cancellingRef.current) return;
+    if (!sale || !saleMutationsLive(sale) || !actions?.visible || savingRef.current || cancellingRef.current) return;
     if (action === 'save' ? actions.editReason : actions.cancelReason) return;
     const patch = action === 'save' ? buildLotPatch(sale, draft) : null;
     setError('');
@@ -146,8 +167,8 @@ function SaleEditor({
     try {
       const context = { userId, organizationId };
       const nextSale = patch?.body
-        ? await updateSale(id, context, patch.body, controller.signal)
-        : await cancelSale(id, context, controller.signal);
+        ? await saveSale(id, context, patch.body, controller.signal)
+        : await cancelSaleRequest(id, context, controller.signal);
       if (controller.signal.aborted) return;
       setDraft(draftFromSale(nextSale));
       setLoad({ state: 'ready', sale: nextSale });
@@ -169,7 +190,7 @@ function SaleEditor({
     }
   }
 
-  if (contextChanged && load.state === 'notFound') return <Navigate to="/sales" replace />;
+  if (leavesSaleOnContextChange(contextChanged, load.state)) return <Navigate to="/sales" replace />;
 
   return (
     <section className="min-h-full bg-[#F2F2F7] p-4 md:p-6" aria-label="Карточка продажи">
@@ -194,37 +215,69 @@ function SaleEditor({
               <div>
                 <h2 className="text-2xl font-bold text-gray-900">{SALE_TYPE_LABELS[sale.sale_type]} {displaySaleNumber(sale.id)}</h2>
                 <div className="mt-2 flex flex-wrap items-center gap-2 text-sm">
-                  <span className="rounded-full bg-sky-50 px-3 py-1 text-xs font-semibold text-sky-800">{SALE_TYPE_LABELS[sale.sale_type]}</span>
-                  <span className={`rounded-full px-3 py-1 text-xs font-semibold ${statusTone[sale.status]}`}>{SALE_STATUS_LABELS[sale.status]}</span>
-                  <span className="text-gray-500">Создан <time dateTime={sale.created_at}>{new Date(sale.created_at).toLocaleDateString('ru-RU')}</time></span>
+                  <span className="rounded-full bg-sky-50 px-3 py-1 text-xs font-semibold text-sky-800">{sale.sale_type === 'removal' ? 'Заявка' : SALE_TYPE_LABELS.lot}</span>
+                  <span className={`rounded-full px-3 py-1 text-xs font-semibold ${statusTone[sale.status]}`}>{statusLabel(sale.status)}</span>
+                  <span className="text-gray-500">{sale.sale_type === 'removal' ? 'Создана' : 'Создан'} <time dateTime={sale.created_at}>{new Date(sale.created_at).toLocaleDateString('ru-RU')}</time></span>
                 </div>
               </div>
               {actions.visible && (
                 <div className="flex flex-wrap gap-3">
+                  {sale.sale_type === 'removal' && (
+                    <div>
+                      <button type="button" className={secondary} disabled={Boolean(actions.cancelReason || pending)}
+                        aria-describedby={actions.cancelReason ? 'sale-cancel-reason' : undefined}>
+                        Снять с публикации
+                      </button>
+                      {actions.cancelReason && <p id="sale-cancel-reason" className="mt-1 max-w-xs text-xs text-gray-600">{actions.cancelReason}</p>}
+                    </div>
+                  )}
                   <div>
                     <button type="submit" className={primary} disabled={Boolean(actions.editReason || pending)}
                       aria-describedby={actions.editReason ? 'sale-edit-reason' : undefined}>
                       {pending === 'save' ? 'Сохранение…' : 'Сохранить'}
                     </button>
-                    {actions.editReason && <p id="sale-edit-reason" className="mt-1 text-xs text-gray-600">{actions.editReason}</p>}
+                    {actions.editReason && <p id="sale-edit-reason" className="mt-1 max-w-xs text-xs text-gray-600">{actions.editReason}</p>}
                   </div>
-                  <div>
-                    <button type="button" className={secondary} disabled={Boolean(actions.cancelReason || pending)}
-                      aria-describedby={actions.cancelReason ? 'sale-cancel-reason' : undefined}
-                      onClick={() => dialog.current?.showModal()}>
-                      Снять с публикации
-                    </button>
-                    {actions.cancelReason && <p id="sale-cancel-reason" className="mt-1 text-xs text-gray-600">{actions.cancelReason}</p>}
-                  </div>
+                  {sale.sale_type === 'lot' && (
+                    <div>
+                      <button type="button" className={secondary} disabled={Boolean(actions.cancelReason || pending)}
+                        aria-describedby={actions.cancelReason ? 'sale-cancel-reason' : undefined}
+                        onClick={() => dialog.current?.showModal()}>
+                        Снять с публикации
+                      </button>
+                      {actions.cancelReason && <p id="sale-cancel-reason" className="mt-1 text-xs text-gray-600">{actions.cancelReason}</p>}
+                    </div>
+                  )}
                 </div>
               )}
             </header>
 
+            {notice && <p role="status" className="rounded-xl bg-amber-50 px-4 py-3 text-sm text-amber-950">{notice}</p>}
             {banner && <p role="status" className="rounded-xl bg-green-50 px-4 py-3 text-sm text-green-800">{banner}</p>}
             {error && <p role="alert" className="rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700">{error}</p>}
 
+            {sale.sale_type === 'removal' && (
+              <section className={card} aria-labelledby="sale-dates">
+                <h3 id="sale-dates" className="font-semibold">Сроки</h3>
+                <dl className="mt-3 grid gap-4 sm:grid-cols-3">
+                  <div>
+                    <dt className="text-xs font-semibold uppercase tracking-wide text-gray-500">Срок актуальности</dt>
+                    <dd className="mt-1 text-sm text-gray-900">{formatSaleDeadline(sale)}</dd>
+                  </div>
+                  <div>
+                    <dt className="text-xs font-semibold uppercase tracking-wide text-gray-500">Желаемая дата</dt>
+                    <dd className="mt-1 text-sm text-gray-900">{formatCalendarDate(sale.desired_date)}</dd>
+                  </div>
+                  <div>
+                    <dt className="text-xs font-semibold uppercase tracking-wide text-gray-500">Желаемое время</dt>
+                    <dd className="mt-1 text-sm text-gray-900">{formatClockTime(sale.desired_time)}</dd>
+                  </div>
+                </dl>
+              </section>
+            )}
+
             <section className={card} aria-labelledby="sale-items">
-              <h3 id="sale-items" className="font-semibold">Позиции лота</h3>
+              <h3 id="sale-items" className="font-semibold">{sale.sale_type === 'removal' ? 'Позиции' : 'Позиции лота'}</h3>
               <div className="mt-3 overflow-x-auto">
                 <table className="w-full min-w-[790px] text-left text-sm">
                   <thead className="border-b border-gray-200 text-gray-500">
@@ -277,15 +330,17 @@ function SaleEditor({
               </p>
             </section>
             <section className={card} aria-labelledby="sale-deals">
-              <h3 id="sale-deals" className="font-semibold">Сделки по лоту</h3>
+              <h3 id="sale-deals" className="font-semibold">{sale.sale_type === 'removal' ? 'Сделки' : 'Сделки по лоту'}</h3>
               {sale.has_deals ? (
                 <p className="mt-2 rounded-xl bg-sky-50 px-4 py-3 text-sm text-sky-800">
-                  {sale.has_active_deals ? 'По лоту есть активные сделки' : 'По лоту есть сделки'}
+                  {sale.sale_type === 'removal'
+                    ? (sale.has_active_deals ? 'По заявке есть активные сделки' : 'По заявке есть сделки')
+                    : (sale.has_active_deals ? 'По лоту есть активные сделки' : 'По лоту есть сделки')}
                 </p>
               ) : <p className="mt-2 text-sm text-gray-600">Сделок нет</p>}
             </section>
 
-            {actions.visible && (
+            {actions.visible && sale.sale_type === 'lot' && (
               <dialog ref={dialog} aria-labelledby="sale-cancel-title" aria-describedby="sale-cancel-description"
                 onCancel={(event) => { if (cancellingRef.current) event.preventDefault(); }}
                 className="m-auto w-[calc(100%-2rem)] max-w-lg rounded-2xl border border-gray-200 bg-white p-6 backdrop:bg-black/40">
