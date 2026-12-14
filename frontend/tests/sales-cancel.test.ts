@@ -28,15 +28,18 @@ test('cancel sends a cookie-authenticated POST without a body in both contexts',
   }
 });
 
-test('only active lots have a cancellation action for users with management access', () => {
+test('unpublish is shown for an active lot or removal and hidden for expired and admin', () => {
   const lot = { sale_type: 'lot', status: 'active', has_active_deals: false } as const;
   assert.equal(lotCancellationAction(false, lot), 'hidden');
-  assert.equal(lotCancellationAction(true, { ...lot, sale_type: 'removal' }), 'hidden');
-  for (const status of ['fulfilled', 'cancelled', 'blocked'] as const) {
+  assert.equal(lotCancellationAction(false, { ...lot, sale_type: 'removal' }), 'hidden');
+  for (const status of ['fulfilled', 'cancelled', 'blocked', 'expired'] as const) {
     assert.equal(lotCancellationAction(true, { ...lot, status }), 'hidden');
+    assert.equal(lotCancellationAction(true, { ...lot, sale_type: 'removal', status }), 'hidden');
   }
   assert.equal(lotCancellationAction(true, lot), 'available');
+  assert.equal(lotCancellationAction(true, { ...lot, sale_type: 'removal' }), 'available');
   assert.equal(lotCancellationAction(true, { ...lot, has_active_deals: true }), 'locked');
+  assert.equal(lotCancellationAction(true, { ...lot, sale_type: 'removal', has_active_deals: true }), 'locked');
 
   const lotWithPastDeals = { ...lot, has_deals: true };
   assert.equal(lotCancellationAction(true, lotWithPastDeals), 'available');

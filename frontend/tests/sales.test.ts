@@ -28,6 +28,7 @@ test('status and sale_type labels match §1.3 / §8.1', () => {
   assert.deepEqual(SALE_STATUS_LABELS, {
     active: 'Активна',
     fulfilled: 'Выполнена',
+    expired: 'Истекла',
     cancelled: 'Отменена',
     blocked: 'Заблокирована',
   });
@@ -35,10 +36,18 @@ test('status and sale_type labels match §1.3 / §8.1', () => {
   assert.equal(SALE_TYPE_LABELS.removal, 'Заявка на вывоз');
 });
 
-test('lot deadline is always a dash', () => {
-  for (const sale of mockSales(personal)) {
+test('lot deadline is always a dash and a removal shows date and time', () => {
+  const sales = mockSales(personal);
+  for (const sale of sales) {
     if (sale.sale_type === 'lot') assert.equal(formatSaleDeadline(sale), '—');
   }
+  const removal = sales.find((sale) => sale.sale_type === 'removal' && sale.status === 'active');
+  assert.ok(removal);
+  assert.match(formatSaleDeadline(removal), /^\d{2}\.\d{2}\.\d{4} \d{2}:\d{2}$/);
+  const expired = sales.find((sale) => sale.status === 'expired');
+  assert.ok(expired);
+  assert.equal(expired.sale_type, 'removal');
+  assert.equal(SALE_STATUS_LABELS[expired.status], 'Истекла');
 });
 
 test('multi-item lot shows first title and ещё N only in the list title helper', () => {
@@ -53,7 +62,8 @@ test('filters combine by AND and default to all', () => {
   assert.equal(filterMockSales(all, {}).length, all.length);
   assert.equal(filterMockSales(all, { sale_type: 'all', status: 'all' }).length, all.length);
   assert.equal(filterMockSales(all, { sale_type: 'lot', status: 'active' }).length, 2);
-  assert.equal(filterMockSales(all, { sale_type: 'removal' }).length, 0);
+  assert.equal(filterMockSales(all, { sale_type: 'removal' }).length, 2);
+  assert.equal(filterMockSales(all, { sale_type: 'removal', status: 'expired' }).length, 1);
   assert.equal(filterMockSales(all, { status: 'cancelled' }).length, 1);
 });
 
@@ -174,7 +184,10 @@ test('organization context keeps only that organization', () => {
 test('an empty array is an empty list and a wrapped payload is rejected', () => {
   assert.deepEqual(salesForContext([], ownUser), []);
   assert.throws(() => salesForContext({ items: [] }, ownUser), /Некорректный ответ списка продаж/);
-  assert.throws(() => salesForContext([saleRow({ status: 'EXPIRED' })], ownUser), /Некорректный ответ списка продаж/);
+  const [expired] = salesForContext([saleRow({ status: 'EXPIRED', deadline_at: '2026-12-01T09:00:00+04:00' })], ownUser);
+  assert.equal(expired.status, 'expired');
+  assert.equal(expired.sale_type, 'removal');
+  assert.equal(SALE_STATUS_LABELS[expired.status], 'Истекла');
 });
 
 async function withFetch(
@@ -204,6 +217,7 @@ test('GET sales uses kind=sell and sends the organization header only for an org
     const signal = new AbortController().signal;
     await getSales(ownUser, { sale_type: 'all', status: 'all' }, signal);
     await getSales(ownOrg, { sale_type: 'lot', status: 'active' }, signal);
+    await getSales(ownUser, { sale_type: 'removal', status: 'expired' }, signal);
   });
 
   assert.equal(seen[0].url, '/api/v1/requests?kind=sell');
@@ -216,6 +230,7 @@ test('GET sales uses kind=sell and sends the organization header only for an org
   assert.equal(seen[1].url, '/api/v1/requests?kind=sell&sale_type=lot&status=active');
   assert.equal(seen[1].headers.get('X-Organization-Id'), 'org-1');
   assert.equal(seen[1].headers.has('Authorization'), false);
+  assert.equal(seen[2].url, '/api/v1/requests?kind=sell&sale_type=removal&status=expired');
 });
 
 test('401 and 403 from the sales list stay API errors', async () => {

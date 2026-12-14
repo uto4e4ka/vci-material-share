@@ -7,6 +7,7 @@ const INVALID = 'Некорректный ответ списка продаж';
 const STATUSES: Record<string, SaleStatus> = {
   active: 'active',
   fulfilled: 'fulfilled',
+  expired: 'expired',
   cancelled: 'cancelled',
   blocked: 'blocked',
 };
@@ -80,7 +81,7 @@ function saleShape(row: Record<string, unknown>): { sale_type: SaleType; deadlin
   invalid();
 }
 
-// Статус шапки — request_status. В текущем ответе то же значение лежит в status. «Истекла» в этом спринте нет.
+// Статус шапки — request_status. В текущем ответе то же значение лежит в status. «Истекла» — только вывоз.
 function statusOf(row: Record<string, unknown>): SaleStatus {
   const status = enumValue(STATUSES, row.request_status ?? row.status);
   if (!status) invalid();
