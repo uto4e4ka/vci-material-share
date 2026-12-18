@@ -14,10 +14,10 @@ import {
   SALE_STATUS_LABELS,
   SALE_TYPE_FILTERS,
   SALE_TYPE_LABELS,
-  UNPUBLISH_LOCKED_HINT,
   displaySaleNumber,
   formatSaleDeadline,
   materialTitle,
+  unpublishLockedHint,
   type Sale,
   type SaleStatusFilter,
   type SaleTypeFilter,
@@ -53,6 +53,7 @@ type Result =
 const statusTone: Record<Sale['status'], string> = {
   active: 'bg-green-50 text-green-800',
   fulfilled: 'bg-blue-50 text-blue-800',
+  expired: 'bg-gray-200 text-gray-600',
   cancelled: 'bg-gray-100 text-gray-700',
   blocked: 'bg-orange-50 text-orange-800',
 };
@@ -191,11 +192,15 @@ function SalesList({
     try {
       await cancelSale(selectedLot.id, context.organizationId, controller.signal);
       if (controller.signal.aborted) return;
-      setCancelNotice({ success: true, message: 'Лот снят с публикации' });
+      const removed = selectedLot.sale_type === 'removal';
+      setCancelNotice({
+        success: true,
+        message: removed ? 'Заявка снята с публикации' : 'Лот снят с публикации',
+      });
       setAttempt((value) => value + 1);
     } catch (error) {
       if (controller.signal.aborted) return;
-      const failure = lotCancellationFailure(error);
+      const failure = lotCancellationFailure(error, selectedLot.sale_type);
       if (failure.kind === 'login') {
         saveReturnPath('/sales');
         redirectToKeycloak('login');
@@ -302,10 +307,12 @@ function SalesList({
         className="m-auto w-[calc(100%-2rem)] max-w-lg rounded-2xl border border-gray-200 p-6 backdrop:bg-black/40"
       >
         <h2 id="sales-cancel-title" className="text-xl font-semibold">
-          Снять лот {selectedLot && displaySaleNumber(selectedLot.id)} с публикации?
+          Снять {selectedLot?.sale_type === 'removal' ? 'заявку' : 'лот'} {selectedLot && displaySaleNumber(selectedLot.id)} с публикации?
         </h2>
         <p id="sales-cancel-description" className="mt-3 text-gray-700">
-          Статус изменится на «Отменена», лот исчезнет с карты, а позиции вернутся на склад со статусом «Свободна». Действие необратимо.
+          {selectedLot?.sale_type === 'removal'
+            ? 'Статус изменится на «Отменена», заявка исчезнет с карты, а позиции вернутся на склад со статусом «Свободна». Действие необратимо.'
+            : 'Статус изменится на «Отменена», лот исчезнет с карты, а позиции вернутся на склад со статусом «Свободна». Действие необратимо.'}
         </p>
         <div className="mt-5 flex flex-wrap justify-end gap-3" aria-busy={cancelling}>
           <button type="button" className={secondary} disabled={cancelling} onClick={() => dialogRef.current?.close()}>
@@ -465,13 +472,17 @@ function SalesContent({
                 const expanded = expandedId === sale.id;
                 const cancelAction = lotCancellationAction(canManage, sale);
                 const unpublishLocked = cancelAction === 'locked';
+                const lockedHint = unpublishLockedHint(sale.sale_type);
+                const expired = sale.status === 'expired';
                 return (
                   <tr
                     key={sale.id}
                     onClick={() => openSale(sale.id)}
-                    className="cursor-pointer border-b border-gray-100 last:border-0 hover:bg-green-50/50 focus-within:bg-green-50/50"
+                    className={`cursor-pointer border-b border-gray-100 last:border-0 ${expired
+                      ? 'bg-gray-100 text-gray-500'
+                      : 'hover:bg-green-50/50 focus-within:bg-green-50/50'}`}
                   >
-                    <th scope="row" className="whitespace-nowrap p-4 font-semibold text-gray-900">
+                    <th scope="row" className={`whitespace-nowrap p-4 font-semibold ${expired ? 'text-gray-500' : 'text-gray-900'}`}>
                       <Link
                         to={`/sales/${encodeURIComponent(sale.id)}`}
                         onClick={(event) => event.stopPropagation()}
@@ -485,7 +496,7 @@ function SalesContent({
                         {SALE_TYPE_LABELS[sale.sale_type]}
                       </span>
                     </td>
-                    <td className="p-4 text-gray-900">
+                    <td className={`p-4 ${expired ? 'text-gray-500' : 'text-gray-900'}`}>
                       <div className="font-medium">{materialTitle(sale)}</div>
                       {multi && (
                         <button
@@ -540,7 +551,7 @@ function SalesContent({
                             type="button"
                             className={secondary}
                             disabled={unpublishLocked}
-                            title={unpublishLocked ? UNPUBLISH_LOCKED_HINT : undefined}
+                            title={unpublishLocked ? lockedHint : undefined}
                             onClick={(event) => {
                               event.stopPropagation();
                               openCancelDialog(sale);
@@ -549,7 +560,7 @@ function SalesContent({
                             Снять с публикации
                           </button>
                           {unpublishLocked && (
-                            <span className="text-xs text-red-600">{UNPUBLISH_LOCKED_HINT}</span>
+                            <span className="text-xs text-red-600">{lockedHint}</span>
                           )}
                         </div>
                       ) : (

@@ -10,11 +10,14 @@ import { saveReturnPath } from '../auth/returnPath';
 import { menuRoleFromAuth } from '../config/nav';
 import { useSitesContext } from '../context/SitesContext';
 import type { SitesContextValue } from '../context/SitesContext';
+import { mockCreateRemoval, type CreateRemovalSaver } from '../data/mockLotCreate';
 import { UNIT_LABELS } from '../data/mockWarehouse';
 import type { WarehouseItem } from '../data/mockWarehouse';
 import {
-  LOT_ERROR,
+  REMOVAL_PUBLISHED,
   buildCreateLotBody,
+  buildCreateRemovalBody,
+  changeSaleBranch,
   emptyLotDraft,
   isLotDraftDirty,
   linesFromItems,
@@ -25,6 +28,23 @@ import {
   type LotDraft,
   type LotFieldErrors,
 } from '../sales/lotDraft';
+
+const saleLabels = { lot: 'Лот', removal: 'Заявка на вывоз' } as const;
+const saleBranches = ['lot', 'removal'] as const;
+
+const deadlineHint = 'До какого момента заявка видна на карте и принимает сделки';
+const desiredHint = 'Когда вам удобно, чтобы материал забрали. Это пожелание, не жёсткое условие';
+const dateFields = [
+  { name: 'deadline_at', label: 'Срок актуальности', type: 'datetime-local', hint: deadlineHint, required: true },
+  { name: 'desired_date', label: 'Желаемая дата', type: 'date', hint: desiredHint, required: true },
+  { name: 'desired_time', label: 'Желаемое время', type: 'time', hint: desiredHint, required: false },
+] as const;
+
+function formatLocalDate(value: string): string {
+  if (!value) return '—';
+  const [year, month, day] = value.split('-');
+  return `${day}.${month}.${year}`;
+}
 
 const primary =
   'inline-flex min-h-11 w-full items-center justify-center rounded-xl bg-green-600 px-4 text-sm font-semibold text-white hover:bg-green-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-green-600 disabled:cursor-not-allowed disabled:bg-green-300';
@@ -69,9 +89,11 @@ function receivingSummary(draft: LotDraft): string {
 export function SalesNewPage({
   loadFreeItems = getFreeWarehouseItems,
   saveLot = createLot,
+  saveRemoval = mockCreateRemoval,
 }: {
   loadFreeItems?: FreeItemsLoader;
   saveLot?: CreateLotSaver;
+  saveRemoval?: CreateRemovalSaver;
 } = {}) {
   const { status, me } = useAuth();
   const { organizationId, beforeContextChangeRef } = useSitesContext();
@@ -116,6 +138,7 @@ export function SalesNewPage({
       beforeContextChangeRef={beforeContextChangeRef}
       loadFreeItems={loadFreeItems}
       saveLot={saveLot}
+      saveRemoval={saveRemoval}
     />
   );
 }
@@ -126,12 +149,14 @@ function LotForm({
   beforeContextChangeRef,
   loadFreeItems,
   saveLot,
+  saveRemoval,
 }: {
   userId: string;
   organizationId: string | null;
   beforeContextChangeRef?: SitesContextValue['beforeContextChangeRef'];
   loadFreeItems: FreeItemsLoader;
   saveLot: CreateLotSaver;
+  saveRemoval: CreateRemovalSaver;
 }) {
   const navigate = useNavigate();
   const location = useLocation();
@@ -145,6 +170,8 @@ function LotForm({
   const savingRef = useRef(false);
   const saveControllerRef = useRef<AbortController | null>(null);
   const dirty = isLotDraftDirty(draft);
+  const isRemoval = draft.branch === 'removal';
+  const [deadlineDate, deadlineTime] = draft.deadline_at.split('T');
 
   useEffect(() => () => {
     saveControllerRef.current?.abort();
@@ -174,7 +201,6 @@ function LotForm({
           const selectedIds = current.selectedIds.filter((id) => allowed.has(id));
           return {
             ...current,
-            branch: 'lot',
             selectedIds,
             lines: linesFromItems(items, selectedIds, current.lines),
           };
@@ -240,27 +266,23 @@ function LotForm({
   const onPublish = (event: FormEvent) => {
     event.preventDefault();
     if (savingRef.current || availableIds.size === 0) return;
-    const next = validateLotDraft({ ...draft, branch: 'lot' }, availableIds);
+    const next = validateLotDraft(draft, availableIds);
     setErrors(next);
     if (Object.keys(next).length) return;
-
-    let body;
-    try {
-      body = buildCreateLotBody({ ...draft, branch: 'lot' });
-    } catch {
-      setSubmitError(LOT_ERROR.noDates);
-      return;
-    }
 
     savingRef.current = true;
     setSaving(true);
     setSubmitError('');
     const controller = new AbortController();
     saveControllerRef.current = controller;
-    void saveLot({ userId, organizationId }, body, controller.signal)
+    const context = { userId, organizationId };
+    const publication = isRemoval
+      ? saveRemoval(context, buildCreateRemovalBody(draft), controller.signal)
+      : saveLot(context, buildCreateLotBody(draft), controller.signal);
+    void publication
       .then(() => {
         if (controller.signal.aborted) return;
-        navigate('/sales', { state: { message: 'Лот опубликован' } });
+        navigate('/sales', { state: { message: isRemoval ? REMOVAL_PUBLISHED : 'Лот опубликован' } });
       })
       .catch((error: unknown) => {
         if (controller.signal.aborted) return;
@@ -281,12 +303,14 @@ function LotForm({
           return;
         }
         if (error instanceof ApiError && error.status === 400) {
-          const mapped = lotFieldErrors(error.body, draft.lines.map((line) => line.warehouse_item_id));
+          const mapped = lotFieldErrors(error.body, draft.lines.map((line) => line.warehouse_item_id), draft.branch);
           setErrors(mapped.fields);
           setSubmitError(lotErrorBanner(error.message, mapped));
           return;
         }
-        setSubmitError('Не удалось опубликовать лот. Повторите попытку.');
+        setSubmitError(isRemoval
+          ? 'Не удалось опубликовать заявку на вывоз. Повторите попытку.'
+          : 'Не удалось опубликовать лот. Повторите попытку.');
       });
   };
 
@@ -335,21 +359,35 @@ function LotForm({
             <div className="space-y-5">
               <section className={card} aria-labelledby="sale-kind">
                 <h3 id="sale-kind" className="text-base font-semibold text-gray-900">1. Вид продажи</h3>
-                <div className="mt-4 grid gap-3 md:grid-cols-2">
-                  <div className="rounded-xl border-2 border-green-600 bg-green-50/60 p-4">
-                    <p className="font-semibold text-gray-900">Лот</p>
-                    <p className="mt-1 text-sm text-green-800">Выбрано</p>
-                    <p className="mt-2 text-sm text-gray-600">Бессрочная продажа, поля срока скрыты</p>
-                  </div>
-                  <div
-                    className="rounded-xl border border-gray-200 bg-gray-50 p-4 opacity-70"
-                    title="Недоступна на этом этапе"
-                    aria-disabled="true"
-                  >
-                    <p className="font-semibold text-gray-700">Заявка на вывоз</p>
-                    <p className="mt-1 text-sm text-gray-500">Недоступна на этом этапе</p>
-                    <p className="mt-2 text-sm text-gray-500">Поля срока появятся в отдельной задаче</p>
-                  </div>
+                <div className="mt-4 grid gap-3">
+                  {saleBranches.map((branch) => (
+                    <label key={branch} className={`flex min-h-11 cursor-pointer items-center justify-between gap-3 rounded-xl border p-4 text-gray-900 ${draft.branch === branch ? 'border-green-600 bg-green-50/60' : 'border-gray-200 bg-white'}`}>
+                      <span className="flex items-start gap-3">
+                        <input
+                          type="radio"
+                          name="sale-branch"
+                          value={branch}
+                          checked={draft.branch === branch}
+                          disabled={saving}
+                          className="mt-1"
+                          onChange={() => {
+                            setDraft((current) => changeSaleBranch(current, branch));
+                            setErrors((current) => ({ ...current, deadline_at: undefined, desired_date: undefined, desired_time: undefined }));
+                            setSubmitError('');
+                          }}
+                        />
+                        <span>
+                          <span className="block font-semibold">{saleLabels[branch]}</span>
+                          <span className="mt-0.5 block text-xs font-normal text-gray-500">
+                            {branch === 'lot' ? 'Бессрочная продажа, поля срока скрыты' : 'Появляются поля срока'}
+                          </span>
+                        </span>
+                      </span>
+                      <span className={`inline-flex rounded-full px-3 py-1 text-xs font-semibold ${draft.branch === branch ? 'bg-green-100 text-green-800' : 'bg-gray-100 text-gray-500'}`}>
+                        {draft.branch === branch ? 'Выбрано' : 'Не выбрано'}
+                      </span>
+                    </label>
+                  ))}
                 </div>
               </section>
 
@@ -481,6 +519,39 @@ function LotForm({
                 )}
               </section>
 
+              {isRemoval && (
+                <section className={card} aria-labelledby="sale-dates">
+                  <h3 id="sale-dates" className="text-base font-semibold text-gray-900">5. Сроки</h3>
+                  <div className="mt-4 grid gap-4 md:grid-cols-2">
+                    {dateFields.map(({ name, label, type, hint, required }) => (
+                      <div key={name} className={name === 'deadline_at' ? 'md:col-span-2' : undefined}>
+                        <label htmlFor={name} className="block text-sm font-medium text-gray-700">{label}</label>
+                        <input
+                          id={name}
+                          name={name}
+                          type={type}
+                          value={draft[name]}
+                          required={required}
+                          disabled={saving || (name === 'desired_time' && !draft.desired_date)}
+                          aria-invalid={Boolean(errors[name])}
+                          aria-describedby={errors[name] ? `${name}-hint ${name}-error` : `${name}-hint`}
+                          className={controlClass(Boolean(errors[name]))}
+                          onChange={(event) => {
+                            const value = event.target.value;
+                            patchDraft(name === 'desired_date' && !value ? { desired_date: '', desired_time: '' } : { [name]: value });
+                            setErrors((current) => ({ ...current, deadline_at: undefined, desired_date: undefined, desired_time: undefined }));
+                          }}
+                        />
+                        <p id={`${name}-hint`} className="mt-1 text-sm text-gray-500">{hint}</p>
+                        {errors[name] && (
+                          <p id={`${name}-error`} role="alert" className="mt-1 text-sm text-red-600">{errors[name]}</p>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                </section>
+              )}
+
               {submitError && (
                 <p role="alert" className="rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700">
                   {submitError}
@@ -493,7 +564,7 @@ function LotForm({
               <dl className="mt-4 space-y-3 text-sm">
                 <div className="flex justify-between gap-3">
                   <dt className="text-gray-500">Вид</dt>
-                  <dd className="font-semibold text-gray-900">Лот</dd>
+                  <dd className="text-right font-semibold text-gray-900">{saleLabels[draft.branch]}</dd>
                 </div>
                 <div className="flex justify-between gap-3">
                   <dt className="text-gray-500">Позиций</dt>
@@ -505,16 +576,37 @@ function LotForm({
                 </div>
                 <div className="flex justify-between gap-3">
                   <dt className="text-gray-500">Срок</dt>
-                  <dd className="font-semibold text-gray-900">Бессрочно (—)</dd>
+                  <dd className="font-semibold text-gray-900">
+                    {isRemoval ? [formatLocalDate(deadlineDate), deadlineTime].filter(Boolean).join(' ') : 'Бессрочно (—)'}
+                  </dd>
                 </div>
+                {isRemoval && (
+                  <div className="flex justify-between gap-3">
+                    <dt className="text-gray-500">Желаемая дата</dt>
+                    <dd className="text-right font-semibold text-gray-900">
+                      {[formatLocalDate(draft.desired_date), draft.desired_time].filter(Boolean).join(' ')}
+                    </dd>
+                  </div>
+                )}
                 <div className="flex justify-between gap-3">
                   <dt className="text-gray-500">Получение</dt>
                   <dd className="text-right font-semibold text-gray-900">{receivingSummary(draft)}</dd>
                 </div>
               </dl>
+              {isRemoval && draft.lines.length > 0 && (
+                <ul className="mt-4 space-y-3 border-t border-gray-200 pt-4 text-sm">
+                  {draft.lines.map((line) => (
+                    <li key={line.warehouse_item_id}>
+                      <p className="break-words font-semibold text-gray-900">{line.title}</p>
+                      <p className="text-gray-500">{line.site_name} · {formatQty(line.quantity, line.unit)}</p>
+                      <p className="text-gray-500">Цена за единицу: {line.price_per_unit ? `${line.price_per_unit} ₽` : '—'}</p>
+                    </li>
+                  ))}
+                </ul>
+              )}
               <div className="mt-6 space-y-3">
                 <button type="submit" className={primary} disabled={saving || availableIds.size === 0}>
-                  {saving ? 'Публикация…' : 'Опубликовать лот'}
+                  {saving ? 'Публикация…' : isRemoval ? 'Опубликовать заявку на вывоз' : 'Опубликовать лот'}
                 </button>
                 <Link to="/sales" className={secondary}>
                   Отмена

@@ -1,6 +1,6 @@
 // Вымышленные данные превью и тестов. Страница /sales/new ходит в GET /warehouse/items и POST /requests.
 import { ApiError } from '../api/client.ts';
-import type { CreateLotBody } from '../sales/lotDraft.ts';
+import type { CreateLotBody, CreateRemovalBody } from '../sales/lotDraft.ts';
 import { LOT_ERROR, assertLotBodyHasNoForbiddenFields, isFreeWarehouseItem } from '../sales/lotDraft.ts';
 import { mockWarehouse, type WarehouseContext, type WarehouseItem, type WarehouseSnapshot } from './mockWarehouse.ts';
 import type { SalesContext } from './mockSales.ts';
@@ -14,6 +14,19 @@ export type CreateLotSaver = (
   body: CreateLotBody,
   signal: AbortSignal,
 ) => Promise<CreateLotResult>;
+
+export type CreateRemovalSaver = (
+  context: SalesContext,
+  body: CreateRemovalBody,
+  signal: AbortSignal,
+) => Promise<CreateLotResult>;
+
+// Свободные позиции для мастера уже получены из API, а не из mockWarehouse.
+export const mockCreateRemoval: CreateRemovalSaver = async (_context, body, signal) => {
+  signal.throwIfAborted();
+  if (!body.items.length) throw new ApiError(400, { message: LOT_ERROR.noItems });
+  return { id: crypto.randomUUID() };
+};
 
 export function freeWarehouseItems(snapshot: WarehouseSnapshot): WarehouseItem[] {
   return snapshot.items.filter(isFreeWarehouseItem);
