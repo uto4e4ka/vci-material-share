@@ -301,12 +301,22 @@ export function materialTitle(sale: Sale): string {
   return extra > 0 ? `${first} + ещё ${extra}` : first;
 }
 
-export function formatSaleDeadline(sale: Sale): string {
+export function formatSaleDeadline(sale: Pick<Sale, 'sale_type' | 'deadline_at'>): string {
   if (sale.sale_type === 'lot' || !sale.deadline_at) return '—';
   const date = new Date(sale.deadline_at);
   if (Number.isNaN(date.getTime())) return '—';
   const pad = (value: number) => String(value).padStart(2, '0');
   return `${pad(date.getDate())}.${pad(date.getMonth() + 1)}.${date.getFullYear()} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}
+
+export function formatCalendarDate(value: string | null): string {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value ?? '');
+  return match ? `${match[3]}.${match[2]}.${match[1]}` : '—';
+}
+
+export function formatClockTime(value: string | null): string {
+  const match = /^(\d{2}:\d{2})$/.exec(value ?? '');
+  return match ? match[1] : '—';
 }
 
 export function displaySaleNumber(id: string): string {

@@ -2,7 +2,12 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { ApiError } from '../src/api/client.ts';
 import { cancelSale, getSale, parseSaleDetail, updateSale } from '../src/api/salesEdit.ts';
-import { buildLotPatch, CANCEL_DEALS, draftFromSale, EDIT_DEALS, lotActions, saleError } from '../src/sales/lotEdit.ts';
+import { formatCalendarDate, formatClockTime, formatSaleDeadline } from '../src/data/mockSales.ts';
+import {
+  buildLotPatch, CANCEL_DEALS, cardActions, draftFromSale, EDIT_DEALS, leavesSaleOnContextChange,
+  lotActions, REMOVAL_ACTIVE_DEALS_BANNER, REMOVAL_BLOCKED_BANNER, REMOVAL_CANCEL_DEALS, REMOVAL_EDIT_DEALS,
+  REMOVAL_EXPIRED_BANNER, removalNotice, saleError, saleMutationsLive,
+} from '../src/sales/lotEdit.ts';
 
 const personal = { userId: 'user-1', organizationId: null };
 const organization = { ...personal, organizationId: 'org-1' };
@@ -170,6 +175,70 @@ test('HTTP errors propagate through the API and map to card states and action-sp
     });
   }
   assert.deepEqual(saleError(new TypeError('Network error'), 'load'), { state: 'error', message: 'Не удалось загрузить лот' });
+});
+
+test('removal card keeps dates read-only, hides closed actions, and does not live-mutate', () => {
+  const removal = parseSaleDetail(dto({
+    deadline_at: '2026-12-16T15:00:00Z',
+    desired_date: '2026-12-10',
+    desired_time: '10:00:00',
+    has_deals: true,
+    has_active_deals: true,
+    items: [{ ...dto().items[0], title: 'Кирпич <b>М150</b>' }],
+  }), personal);
+  assert.equal(removal.sale_type, 'removal');
+  assert.equal(removal.desired_date, '2026-12-10');
+  assert.equal(removal.desired_time, '10:00');
+  assert.equal(removal.items[0].title, 'Кирпич <b>М150</b>');
+  assert.equal(formatCalendarDate(removal.desired_date), '10.12.2026');
+  assert.equal(formatClockTime(removal.desired_time), '10:00');
+  assert.equal(formatClockTime(null), '—');
+  assert.equal(formatCalendarDate(null), '—');
+  assert.match(formatSaleDeadline(removal), /^\d{2}\.\d{2}\.\d{4} \d{2}:\d{2}$/);
+  assert.equal(removalNotice(removal), REMOVAL_ACTIVE_DEALS_BANNER);
+  assert.deepEqual(cardActions(removal, true), {
+    visible: true, editReason: REMOVAL_EDIT_DEALS, cancelReason: REMOVAL_CANCEL_DEALS,
+  });
+  assert.equal(cardActions(removal, false).visible, false);
+  assert.equal(cardActions({ ...removal, has_deals: false, has_active_deals: false }, true).editReason, undefined);
+  assert.equal(saleMutationsLive(removal), false);
+  assert.equal(saleMutationsLive(parseSaleDetail(dto(), personal)), true);
+  assert.equal(parseSaleDetail(dto(), personal).desired_date, null);
+  assert.equal(parseSaleDetail(dto(), personal).desired_time, null);
+
+  const expired = parseSaleDetail(dto({
+    deadline_at: '2026-12-16T15:00:00Z',
+    desired_date: '2026-12-10',
+    status: 'EXPIRED',
+    has_deals: false,
+    has_active_deals: false,
+  }), personal);
+  assert.equal(expired.status, 'expired');
+  assert.equal(formatClockTime(expired.desired_time), '—');
+  assert.equal(removalNotice(expired), REMOVAL_EXPIRED_BANNER);
+  assert.equal(cardActions(expired, true).visible, false);
+  for (const status of ['fulfilled', 'cancelled', 'blocked'] as const) {
+    assert.equal(cardActions({ ...removal, status }, true).visible, false);
+  }
+  assert.equal(removalNotice({ ...removal, status: 'blocked', has_active_deals: false }), REMOVAL_BLOCKED_BANNER);
+
+  assert.throws(() => parseSaleDetail(dto({
+    deadline_at: '2026-12-16T15:00:00Z',
+    owner_user_id: 'another-user',
+  }), personal), { status: 403 });
+  const adminRemoval = parseSaleDetail(dto({
+    deadline_at: '2026-12-16T15:00:00Z',
+    owner_user_id: 'another-user',
+    desired_time: '',
+  }), personal, { isAdmin: true });
+  assert.equal(adminRemoval.sale_type, 'removal');
+  assert.equal(adminRemoval.desired_time, null);
+  assert.equal(cardActions(adminRemoval, false).visible, false);
+  assert.throws(() => parseSaleDetail(dto({ owner_user_id: 'another-user' }), personal, { isAdmin: true }), { status: 403 });
+  assert.throws(() => parseSaleDetail(dto({ deadline_at: '2026-12-16T15:00:00Z', desired_date: 'завтра' }), personal));
+  assert.equal(leavesSaleOnContextChange(true, 'notFound'), true);
+  assert.equal(leavesSaleOnContextChange(true, 'forbidden'), false);
+  assert.equal(leavesSaleOnContextChange(false, 'notFound'), false);
 });
 
 test('AbortController cancels a GET, PATCH or POST without a visible error', async () => {
