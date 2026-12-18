@@ -189,24 +189,51 @@ public class RequestService {
     private record RemovalDates(OffsetDateTime deadlineAt, LocalDate desiredDate, LocalTime desiredTime) {
     }
 
-    public List<RequestResponseDto> getRequests(String kind, String type, String status,
-            String keycloakId, String organizationId) {
+    public List<RequestResponseDto> getRequests(
+            String kind,
+            String type,
+            String status,
+            String keycloakId,
+            String organizationId) {
+
+        User user = userAccessValidator.requireActiveUser(keycloakId);
+        userAccessValidator.requireNotAdmin(user);
         SiteContextDto context = userAccessValidator.resolveContext(organizationId, keycloakId);
-        userAccessValidator.requireNotAdmin(context.getUser());
 
         RequestKind kindEnum = RequestKind.fromString(kind.trim());
+        if (kindEnum != RequestKind.SELL) {
+            throw new BusinessException(INVALID_KIND_MESSAGE);
+        }
+
         SaleType saleType = SaleType.fromString(type.trim());
 
-        status = status.trim();
-
+        String normalizedStatus = status == null ? "all" : status.trim();
         RequestStatus requestStatus = null;
-
-        if (!status.equals("all") && !status.isBlank()) {
-            requestStatus = RequestStatus.fromString(status);
+        if (!normalizedStatus.isBlank() && !"all".equalsIgnoreCase(normalizedStatus)) {
+            requestStatus = RequestStatus.fromString(normalizedStatus);
         }
 
         Specification<Request> specs = RequestSpecification.filter(context, kindEnum, saleType, requestStatus);
-        List<Request> requests = requestRepository.findAll(specs);
+        List<Request> requests = requestRepository.findAll(specs).stream()
+                .sorted((a, b) -> {
+                    int activeCompare = Boolean.compare(
+                            b.getStatus() == RequestStatus.ACTIVE,
+                            a.getStatus() == RequestStatus.ACTIVE
+                    );
+                    if (activeCompare != 0) {
+                        return activeCompare;
+                    }
+                    int createdCompare = b.getCreatedAt().compareTo(a.getCreatedAt());
+                    if (createdCompare != 0) {
+                        return createdCompare;
+                    }
+                    return a.getId().compareTo(b.getId());
+                })
+                .toList();
+
+        if (requests.isEmpty()) {
+            return List.of();
+        }
 
         List<UUID> requestIds = requests.stream().map(Request::getId).toList();
 
@@ -223,13 +250,14 @@ public class RequestService {
         Map<UUID, BigDecimal> confirmedQtyByItemId = allItemIds.isEmpty()
                 ? Map.of()
                 : dealRepository.sumConfirmedQuantityBySellItemIds(allItemIds, DealStatus.CONFIRMED)
-                        .stream()
-                        .collect(Collectors.toMap(
-                                DealRepository.ConfirmedQtyByItem::getItemId,
-                                DealRepository.ConfirmedQtyByItem::getTotal));
+                .stream()
+                .collect(Collectors.toMap(
+                        DealRepository.ConfirmedQtyByItem::getItemId,
+                        DealRepository.ConfirmedQtyByItem::getTotal));
 
         Set<UUID> withDeals = dealRepository.findRequestIdsWithAnyDeal(requestIds);
-        Set<UUID> withActiveDeals = dealRepository.findRequestIdsWithActiveDeal(requestIds,
+        Set<UUID> withActiveDeals = dealRepository.findRequestIdsWithActiveDeal(
+                requestIds,
                 List.of(DealStatus.PROPOSED, DealStatus.REQUESTED, DealStatus.CONFIRMED));
 
         return requests.stream()
@@ -243,11 +271,11 @@ public class RequestService {
     }
 
     public RequestResponseDto getSingleRequest(String keycloakId, String organizationId, String id) {
+        User user = userAccessValidator.requireActiveUser(keycloakId);
+        userAccessValidator.requireNotAdmin(user);
         SiteContextDto context = userAccessValidator.resolveContext(organizationId, keycloakId);
-        userAccessValidator.requireNotAdmin(context.getUser());
 
         Request request = findRequestSaleInContext(id, context);
-
         return requestBuilder(request);
     }
 
