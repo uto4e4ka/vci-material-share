@@ -8,7 +8,7 @@ import { SitesContext } from '../src/context/SitesContext';
 import { getActiveNavId } from '../src/config/nav';
 import { SalesPage } from '../src/pages/SalesPage';
 import { SalesNewPage } from '../src/pages/SalesNewPage';
-import { filterMockSales, loadMockSales, mockSales, sortSales, type SalesLoader } from '../src/data/mockSales';
+import { loadMockSales, type SalesLoader } from '../src/data/mockSales';
 import '../src/index.css';
 
 function previewLoader(scenario: string): SalesLoader {
@@ -21,9 +21,7 @@ function previewLoader(scenario: string): SalesLoader {
     if (scenario === 'forbidden') throw new ApiError(403, { message: 'Нет доступа' });
     if (scenario === 'empty') return [];
     const items = await loadMockSales(context, query, signal);
-    if (scenario === 'empty-filter') {
-      return sortSales(filterMockSales(mockSales(context), { sale_type: 'removal', status: 'all' }));
-    }
+    if (scenario === 'empty-filter') return [];
     return items;
   };
 }

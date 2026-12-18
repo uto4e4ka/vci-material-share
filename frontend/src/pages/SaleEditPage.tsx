@@ -25,6 +25,7 @@ const columns = ['Позиция', 'Площадка', 'Количество к 
 const statusTone = {
   active: 'bg-green-50 text-green-800',
   fulfilled: 'bg-blue-50 text-blue-800',
+  expired: 'bg-gray-200 text-gray-600',
   cancelled: 'bg-gray-100 text-gray-700',
   blocked: 'bg-orange-50 text-orange-800',
 };
