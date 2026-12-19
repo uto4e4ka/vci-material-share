@@ -7,7 +7,7 @@ export interface SalesContext {
 }
 
 export type SaleType = 'lot' | 'removal';
-export type SaleStatus = 'active' | 'fulfilled' | 'cancelled' | 'blocked';
+export type SaleStatus = 'active' | 'fulfilled' | 'expired' | 'cancelled' | 'blocked';
 
 export interface SaleItem {
   id: string;
@@ -51,10 +51,11 @@ export const SALE_TYPE_LABELS: Record<SaleType, string> = {
   removal: 'Заявка на вывоз',
 };
 
-// Подписи статусов — «Лоты» §1.3. «Истекла» в этом спринте нет.
+// Подписи статусов — «Лоты» §1.3 и «Заявка на вывоз» §1.3. «Истекла» только у вывоза.
 export const SALE_STATUS_LABELS: Record<SaleStatus, string> = {
   active: 'Активна',
   fulfilled: 'Выполнена',
+  expired: 'Истекла',
   cancelled: 'Отменена',
   blocked: 'Заблокирована',
 };
@@ -68,12 +69,18 @@ export const SALE_TYPE_FILTERS: { value: SaleTypeFilter; label: string }[] = [
 export const SALE_STATUS_FILTERS: { value: SaleStatusFilter; label: string }[] = [
   { value: 'all', label: 'Все' },
   { value: 'active', label: 'Активна' },
+  { value: 'expired', label: 'Истекла' },
   { value: 'fulfilled', label: 'Выполнена' },
   { value: 'cancelled', label: 'Отменена' },
   { value: 'blocked', label: 'Заблокирована' },
 ];
 
 export const UNPUBLISH_LOCKED_HINT = 'Нельзя снять: по лоту есть активные сделки';
+export const REMOVAL_UNPUBLISH_LOCKED_HINT = 'Нельзя снять: по заявке есть активные сделки';
+
+export function unpublishLockedHint(saleType: SaleType): string {
+  return saleType === 'removal' ? REMOVAL_UNPUBLISH_LOCKED_HINT : UNPUBLISH_LOCKED_HINT;
+}
 
 function ownerOf(context: SalesContext) {
   return context.organizationId
@@ -188,6 +195,50 @@ export function mockSales(context: SalesContext): Sale[] {
       ],
     },
     {
+      id: `${prefix}-116`,
+      sale_type: 'removal',
+      status: 'active',
+      deadline_at: '2026-12-16T18:00:00+04:00',
+      has_deals: true,
+      has_active_deals: true,
+      created_at: '2026-11-27T10:00:00Z',
+      items: [
+        {
+          id: `${prefix}-116-i1`,
+          warehouse_item_id: `${prefix}-facing-brick`,
+          title: 'Кирпич облицовочный М150',
+          quantity: 1200,
+          free_quantity: 1200,
+          unit: 'pcs',
+          price_per_unit: 28.5,
+          min_quantity: 100,
+          site_name: siteA,
+        },
+      ],
+    },
+    {
+      id: `${prefix}-88`,
+      sale_type: 'removal',
+      status: 'expired',
+      deadline_at: '2026-12-01T09:00:00+04:00',
+      has_deals: false,
+      has_active_deals: false,
+      created_at: '2026-11-12T09:00:00Z',
+      items: [
+        {
+          id: `${prefix}-88-i1`,
+          warehouse_item_id: `${prefix}-pavers`,
+          title: 'Плитка тротуарная 300×300',
+          quantity: 240,
+          free_quantity: 240,
+          unit: 'm2',
+          price_per_unit: 650,
+          min_quantity: 20,
+          site_name: siteB,
+        },
+      ],
+    },
+    {
       id: `${prefix}-91`,
       sale_type: 'lot',
       status: 'blocked',
@@ -250,12 +301,22 @@ export function materialTitle(sale: Sale): string {
   return extra > 0 ? `${first} + ещё ${extra}` : first;
 }
 
-export function formatSaleDeadline(sale: Sale): string {
+export function formatSaleDeadline(sale: Pick<Sale, 'sale_type' | 'deadline_at'>): string {
   if (sale.sale_type === 'lot' || !sale.deadline_at) return '—';
   const date = new Date(sale.deadline_at);
   if (Number.isNaN(date.getTime())) return '—';
   const pad = (value: number) => String(value).padStart(2, '0');
   return `${pad(date.getDate())}.${pad(date.getMonth() + 1)}.${date.getFullYear()} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}
+
+export function formatCalendarDate(value: string | null): string {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value ?? '');
+  return match ? `${match[3]}.${match[2]}.${match[1]}` : '—';
+}
+
+export function formatClockTime(value: string | null): string {
+  const match = /^(\d{2}:\d{2})$/.exec(value ?? '');
+  return match ? match[1] : '—';
 }
 
 export function displaySaleNumber(id: string): string {
