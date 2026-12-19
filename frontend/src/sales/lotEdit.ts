@@ -43,7 +43,7 @@ export function removalNotice(sale: Pick<SaleDetail, 'sale_type' | 'status' | 'h
   return null;
 }
 
-// Живые PATCH и снятие заявки на вывоз подключаются отдельными подзадачами.
+// Живая правка цены заявки на вывоз подключается отдельной подзадачей.
 export function saleMutationsLive(sale: Pick<SaleDetail, 'sale_type'>) {
   return sale.sale_type !== 'removal';
 }
@@ -81,18 +81,30 @@ export function buildLotPatch(sale: SaleDetail, draft: EditDraft) {
   return Object.keys(errors).length ? { errors, body: null } : { errors, body };
 }
 
-export function saleError(error: unknown, action: 'load' | 'save' | 'cancel') {
+export function saleError(
+  error: unknown,
+  action: 'load' | 'save' | 'cancel',
+  saleType: SaleDetail['sale_type'] = 'lot',
+) {
+  const removal = saleType === 'removal';
   if (error instanceof DOMException && error.name === 'AbortError') return { state: 'aborted' } as const;
   if (error instanceof ApiError) {
     switch (error.status) {
       case 401: return { state: 'unauthorized' } as const;
       case 403: return { state: 'forbidden', message: 'Нет доступа' } as const;
-      case 404: return { state: 'notFound', message: 'Лот не найден' } as const;
+      case 404: return { state: 'notFound', message: removal ? 'Заявка не найдена' : 'Лот не найден' } as const;
       case 400:
         if (action === 'save') return { state: 'error', message: error.message } as const;
         break;
       case 409:
-        if (action !== 'load') return { state: 'error', message: action === 'save' ? EDIT_DEALS : CANCEL_DEALS } as const;
+        if (action !== 'load') {
+          return {
+            state: 'error',
+            message: action === 'save'
+              ? (removal ? REMOVAL_EDIT_DEALS : EDIT_DEALS)
+              : (removal ? REMOVAL_CANCEL_DEALS : CANCEL_DEALS),
+          } as const;
+        }
         break;
     }
   }
@@ -101,7 +113,9 @@ export function saleError(error: unknown, action: 'load' | 'save' | 'cancel') {
     message: {
       load: 'Не удалось загрузить лот',
       save: 'Не удалось сохранить изменения. Повторите попытку.',
-      cancel: 'Не удалось снять лот с публикации. Повторите попытку.',
+      cancel: removal
+        ? 'Не удалось снять заявку с публикации. Повторите попытку.'
+        : 'Не удалось снять лот с публикации. Повторите попытку.',
     }[action],
   } as const;
 }

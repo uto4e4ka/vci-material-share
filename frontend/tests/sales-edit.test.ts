@@ -169,7 +169,11 @@ test('HTTP errors propagate through the API and map to card states and action-sp
         assert.ok(error instanceof ApiError);
         assert.equal(error.status, status);
         assert.deepEqual(saleError(error, 'save'), message ? { state, message } : { state });
-        if (status === 409) assert.deepEqual(saleError(error, 'cancel'), { state: 'error', message: CANCEL_DEALS });
+        if (status === 409) {
+          assert.deepEqual(saleError(error, 'cancel'), { state: 'error', message: CANCEL_DEALS });
+          assert.deepEqual(saleError(error, 'cancel', 'removal'), { state: 'error', message: REMOVAL_CANCEL_DEALS });
+        }
+        if (status === 404) assert.deepEqual(saleError(error, 'cancel', 'removal'), { state: 'notFound', message: 'Заявка не найдена' });
         return true;
       });
     });
@@ -177,7 +181,7 @@ test('HTTP errors propagate through the API and map to card states and action-sp
   assert.deepEqual(saleError(new TypeError('Network error'), 'load'), { state: 'error', message: 'Не удалось загрузить лот' });
 });
 
-test('removal card keeps dates read-only, hides closed actions, and does not live-mutate', () => {
+test('removal card keeps dates read-only, hides closed actions, and saves without a live PATCH', () => {
   const removal = parseSaleDetail(dto({
     deadline_at: '2026-12-16T15:00:00Z',
     desired_date: '2026-12-10',
