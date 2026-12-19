@@ -17,6 +17,8 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.time.LocalTime;
 import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Map;
@@ -26,7 +28,8 @@ import java.util.UUID;
 @RequiredArgsConstructor
 public class RequestMapper {
 
-    public Request mapToEntity(RequestRequestDto dto, User user, Organization org) {
+    public Request mapToEntity(RequestRequestDto dto, User user, Organization org,
+            OffsetDateTime deadlineAt, LocalDate desiredDate, LocalTime desiredTime) {
         Request.RequestBuilder builder = Request.builder();
         if (org != null) {
             builder.ownerOrganization(org);
@@ -40,6 +43,9 @@ public class RequestMapper {
                 .status(RequestStatus.ACTIVE)
                 .pickupAvailable(dto.getPickupAvailable())
                 .deliveryAvailable(dto.getDeliveryAvailable())
+                .deadlineAt(deadlineAt)
+                .desiredDate(desiredDate)
+                .desiredTime(desiredTime)
                 .updatedAt(OffsetDateTime.now())
                 .build();
     }
@@ -83,6 +89,16 @@ public class RequestMapper {
                 .updatedAt(request.getUpdatedAt().toString())
                 .pickupAvailable(Boolean.TRUE.equals(request.getPickupAvailable()))
                 .deliveryAvailable(Boolean.TRUE.equals(request.getDeliveryAvailable()))
+                // timestamptz отдаём в UTC по контракту заявки на вывоз.
+                .deadlineAt(request.getDeadlineAt() == null
+                        ? null
+                        : request.getDeadlineAt().toInstant().toString())
+                .desiredDate(request.getDesiredDate() == null
+                        ? null
+                        : request.getDesiredDate().toString())
+                .desiredTime(request.getDesiredTime() == null
+                        ? null
+                        : request.getDesiredTime().toString())
                 .hasDeals(hasDeals)
                 .hasActiveDeals(hasActiveDeals)
                 .items(items.stream()

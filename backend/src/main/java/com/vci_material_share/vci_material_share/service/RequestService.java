@@ -21,7 +21,6 @@ import com.vci_material_share.vci_material_share.repository.RequestRepository;
 import com.vci_material_share.vci_material_share.repository.WarehouseItemRepository;
 import com.vci_material_share.vci_material_share.secure.UserAccessValidator;
 import com.vci_material_share.vci_material_share.specification.RequestSpecification;
-import jakarta.ws.rs.BadRequestException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.jpa.domain.Specification;
@@ -29,7 +28,12 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.time.LocalTime;
 import java.time.OffsetDateTime;
+import java.time.format.DateTimeFormatter;
+import java.time.format.DateTimeParseException;
+import java.time.format.ResolverStyle;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -50,6 +54,30 @@ public class RequestService {
     private static final String CHOOSE_PICKUP_METHOD_MESSAGE = "Выберите хотя бы один способ получения";
     private static final String PRICE_MESSAGE = "Укажите цену больше нуля";
     private static final String MIN_QUANTITY_MESSAGE = "Минимальная партия должна быть больше нуля и не больше остатка";
+    private static final String MISSING_DESIRED_DATE_MESSAGE = "Укажите желаемую дату вывоза";
+    private static final String DESIRED_DATE_WITHOUT_DEADLINE_MESSAGE =
+            "Желаемая дата задаётся только вместе со сроком актуальности";
+    private static final String DESIRED_DATE_AFTER_DEADLINE_MESSAGE = "Желаемая дата не может быть позже срока";
+    private static final String DEADLINE_IN_PAST_MESSAGE = "Срок должен быть позже текущего момента";
+    private static final String DESIRED_DATE_IN_PAST_MESSAGE =
+            "Желаемая дата не может быть раньше сегодняшней";
+    private static final String INVALID_DATE_FORMAT_MESSAGE = "Недопустимый формат даты";
+    private static final String PATCH_DATES_MESSAGE = "Срок и даты после публикации изменить нельзя";
+    private static final String FORBIDDEN_FIELD_MESSAGE = "Это поле изменить нельзя";
+    private static final String REMOVAL_UNAVAILABLE_MESSAGE = "Заявка недоступна";
+    private static final String LOT_UNAVAILABLE_MESSAGE = "Лот недоступен";
+    private static final String REMOVAL_HAS_DEALS_MESSAGE = "Нельзя изменить: по заявке есть сделки";
+    private static final String LOT_HAS_DEALS_MESSAGE = "Нельзя изменить: по лоту есть сделки";
+    private static final String REMOVAL_HAS_ACTIVE_DEALS_MESSAGE =
+            "Нельзя снять: по заявке есть активные сделки";
+    private static final String LOT_HAS_ACTIVE_DEALS_MESSAGE =
+            "Нельзя снять: по лоту есть активные сделки";
+
+    private static final List<DealStatus> ACTIVE_DEAL_STATUSES = List.of(
+            DealStatus.PROPOSED, DealStatus.REQUESTED, DealStatus.CONFIRMED);
+
+    private static final DateTimeFormatter DESIRED_TIME_FORMATTER =
+            DateTimeFormatter.ofPattern("HH:mm").withResolverStyle(ResolverStyle.STRICT);
 
     private final UserAccessValidator userAccessValidator;
     private final RequestRepository requestRepository;
@@ -65,13 +93,18 @@ public class RequestService {
         userAccessValidator.requireNotAdmin(user);
         SiteContextDto context = userAccessValidator.resolveContext(orgId, keycloakId);
 
-        // Вид заявки: через мастер публикуется только лот
+        // Вид заявки: через мастер публикуется только продажа. Даты превращают
+        // продажу в заявку на вывоз, без них остаётся лот.
         RequestKind kind = RequestKind.fromString(dto.getKind());
         if (kind != RequestKind.SELL)
             throw new BusinessException(INVALID_KIND_MESSAGE);
 
-        // Проверка способов получения
-        if (!Boolean.TRUE.equals(dto.getPickupAvailable()) && !Boolean.TRUE.equals(dto.getDeliveryAvailable()))
+        RemovalDates dates = resolveRemovalDates(dto);
+
+        // Проверка способов получения: оба флага обязательны, хотя бы один true
+        if (dto.getPickupAvailable() == null
+                || dto.getDeliveryAvailable() == null
+                || (!dto.getPickupAvailable() && !dto.getDeliveryAvailable()))
             throw new BusinessException(CHOOSE_PICKUP_METHOD_MESSAGE);
 
         // Проверка позиций
@@ -85,7 +118,13 @@ public class RequestService {
 
         // Сохранение шапки и строк в одной транзакции
         Request request = requestRepository
-                .saveAndFlush(requestMapper.mapToEntity(dto, user, context.getOrganization()));
+                .saveAndFlush(requestMapper.mapToEntity(
+                        dto,
+                        user,
+                        context.getOrganization(),
+                        dates.deadlineAt(),
+                        dates.desiredDate(),
+                        dates.desiredTime()));
 
         List<RequestItem> items = itemsById.entrySet().stream()
                 .map(entry -> requestMapper.mapItemToEntity(
@@ -100,24 +139,113 @@ public class RequestService {
         return requestMapper.mapToDto(request, savedItems, Map.of(), false, false);
     }
 
-    public List<RequestResponseDto> getRequests(String kind, String type, String status,
-            String keycloakId, String organizationId) {
+    /**
+     * Разбирает даты публикации: без {@code deadline_at} это лот, с ним —
+     * заявка на вывоз. Форматы проверяются здесь, чтобы клиент получал
+     * единый текст «Недопустимый формат даты» вместо ошибки Jackson.
+     */
+    private RemovalDates resolveRemovalDates(RequestRequestDto dto) {
+        boolean hasDeadline = dto.getDeadlineAt() != null;
+        boolean hasDesiredDate = dto.getDesiredDate() != null;
+        boolean hasDesiredTime = dto.getDesiredTime() != null;
+
+        if (!hasDeadline) {
+            if (hasDesiredDate || hasDesiredTime)
+                throw new BusinessException(DESIRED_DATE_WITHOUT_DEADLINE_MESSAGE);
+            return new RemovalDates(null, null, null);
+        }
+
+        OffsetDateTime deadlineAt = parseDeadlineAt(dto.getDeadlineAt());
+        if (!hasDesiredDate)
+            throw new BusinessException(MISSING_DESIRED_DATE_MESSAGE);
+
+        LocalDate desiredDate = parseDesiredDate(dto.getDesiredDate());
+        LocalTime desiredTime = hasDesiredTime ? parseDesiredTime(dto.getDesiredTime()) : null;
+
+        if (!deadlineAt.isAfter(OffsetDateTime.now()))
+            throw new BusinessException(DEADLINE_IN_PAST_MESSAGE);
+
+        if (desiredDate.isBefore(LocalDate.now()))
+            throw new BusinessException(DESIRED_DATE_IN_PAST_MESSAGE);
+
+        if (desiredDate.isAfter(deadlineAt.toLocalDate()))
+            throw new BusinessException(DESIRED_DATE_AFTER_DEADLINE_MESSAGE);
+
+        return new RemovalDates(deadlineAt, desiredDate, desiredTime);
+    }
+
+    private OffsetDateTime parseDeadlineAt(String value) {
+        try {
+            return OffsetDateTime.parse(value.trim(), DateTimeFormatter.ISO_OFFSET_DATE_TIME);
+        } catch (DateTimeParseException e) {
+            throw new BusinessException(INVALID_DATE_FORMAT_MESSAGE);
+        }
+    }
+
+    private LocalDate parseDesiredDate(String value) {
+        try {
+            return LocalDate.parse(value.trim());
+        } catch (DateTimeParseException e) {
+            throw new BusinessException(INVALID_DATE_FORMAT_MESSAGE);
+        }
+    }
+
+    private LocalTime parseDesiredTime(String value) {
+        try {
+            return LocalTime.parse(value.trim(), DESIRED_TIME_FORMATTER);
+        } catch (DateTimeParseException e) {
+            throw new BusinessException(INVALID_DATE_FORMAT_MESSAGE);
+        }
+    }
+
+    private record RemovalDates(OffsetDateTime deadlineAt, LocalDate desiredDate, LocalTime desiredTime) {
+    }
+
+    public List<RequestResponseDto> getRequests(
+            String kind,
+            String type,
+            String status,
+            String keycloakId,
+            String organizationId) {
+
+        User user = userAccessValidator.requireActiveUser(keycloakId);
+        userAccessValidator.requireNotAdmin(user);
         SiteContextDto context = userAccessValidator.resolveContext(organizationId, keycloakId);
-        userAccessValidator.requireNotAdmin(context.getUser());
 
         RequestKind kindEnum = RequestKind.fromString(kind.trim());
+        if (kindEnum != RequestKind.SELL) {
+            throw new BusinessException(INVALID_KIND_MESSAGE);
+        }
+
         SaleType saleType = SaleType.fromString(type.trim());
 
-        status = status.trim();
-
+        String normalizedStatus = status == null ? "all" : status.trim();
         RequestStatus requestStatus = null;
-
-        if (!status.equals("all") && !status.isBlank()) {
-            requestStatus = RequestStatus.fromString(status);
+        if (!normalizedStatus.isBlank() && !"all".equalsIgnoreCase(normalizedStatus)) {
+            requestStatus = RequestStatus.fromString(normalizedStatus);
         }
 
         Specification<Request> specs = RequestSpecification.filter(context, kindEnum, saleType, requestStatus);
-        List<Request> requests = requestRepository.findAll(specs);
+        List<Request> requests = requestRepository.findAll(specs).stream()
+                .sorted((a, b) -> {
+                    int activeCompare = Boolean.compare(
+                            b.getStatus() == RequestStatus.ACTIVE,
+                            a.getStatus() == RequestStatus.ACTIVE
+                    );
+                    if (activeCompare != 0) {
+                        return activeCompare;
+                    }
+                    int createdCompare = b.getCreatedAt().compareTo(a.getCreatedAt());
+                    if (createdCompare != 0) {
+                        return createdCompare;
+                    }
+                    return a.getId().compareTo(b.getId());
+                })
+                .toList();
+
+        if (requests.isEmpty()) {
+            return List.of();
+        }
 
         List<UUID> requestIds = requests.stream().map(Request::getId).toList();
 
@@ -134,14 +262,14 @@ public class RequestService {
         Map<UUID, BigDecimal> confirmedQtyByItemId = allItemIds.isEmpty()
                 ? Map.of()
                 : dealRepository.sumConfirmedQuantityBySellItemIds(allItemIds, DealStatus.CONFIRMED)
-                        .stream()
-                        .collect(Collectors.toMap(
-                                DealRepository.ConfirmedQtyByItem::getItemId,
-                                DealRepository.ConfirmedQtyByItem::getTotal));
+                .stream()
+                .collect(Collectors.toMap(
+                        DealRepository.ConfirmedQtyByItem::getItemId,
+                        DealRepository.ConfirmedQtyByItem::getTotal));
 
         Set<UUID> withDeals = dealRepository.findRequestIdsWithAnyDeal(requestIds);
-        Set<UUID> withActiveDeals = dealRepository.findRequestIdsWithActiveDeal(requestIds,
-                List.of(DealStatus.PROPOSED, DealStatus.REQUESTED, DealStatus.CONFIRMED));
+        Set<UUID> withActiveDeals = dealRepository.findRequestIdsWithActiveDeal(
+                requestIds, ACTIVE_DEAL_STATUSES);
 
         return requests.stream()
                 .map(r -> requestMapper.mapToDto(
@@ -154,11 +282,11 @@ public class RequestService {
     }
 
     public RequestResponseDto getSingleRequest(String keycloakId, String organizationId, String id) {
+        User user = userAccessValidator.requireActiveUser(keycloakId);
+        userAccessValidator.requireNotAdmin(user);
         SiteContextDto context = userAccessValidator.resolveContext(organizationId, keycloakId);
-        userAccessValidator.requireNotAdmin(context.getUser());
 
         Request request = findRequestSaleInContext(id, context);
-
         return requestBuilder(request);
     }
 
@@ -177,8 +305,7 @@ public class RequestService {
 
         boolean hasDeals = dealRepository.existsBySellItem_Request_Id(request.getId());
         boolean hasActiveDeals = dealRepository.existsBySellItem_Request_IdAndStatusIn(
-                request.getId(),
-                List.of(DealStatus.PROPOSED, DealStatus.REQUESTED, DealStatus.CONFIRMED));
+                request.getId(), ACTIVE_DEAL_STATUSES);
 
         return requestMapper.mapToDto(request, items, confirmedQtyByItemId, hasDeals, hasActiveDeals);
     }
@@ -250,10 +377,17 @@ public class RequestService {
     }
 
     private Request findRequestSaleInContext(String id, SiteContextDto context) {
-        Request request = requestRepository.findById(UuidUtils.parseUuid(id, "requestId"))
-                .orElseThrow(() -> new NotFoundException(id + " not found"));
+        UUID requestId = UuidUtils.parseUuid(id, "requestId");
+        Request request = requestRepository.findById(requestId).orElse(null);
+        if (request == null) {
+            request = requestRepository.findOne(
+                    RequestSpecification.filter(context, RequestKind.SELL, null, null)
+                            .and((root, query, cb) -> cb.equal(root.get("id"), requestId)))
+                    .orElse(null);
+        }
 
-        if (!isRequestInContext(request, context) || request.getKind() != RequestKind.SELL) {
+        if (request == null || !isRequestInContext(request, context)
+                || request.getKind() != RequestKind.SELL) {
             throw new NotFoundException(id + " not found");
         }
 
@@ -280,48 +414,47 @@ public class RequestService {
         SiteContextDto context = userAccessValidator.resolveContext(organizationId, keycloakId);
         userAccessValidator.requireNotAdmin(context.getUser());
 
-        UUID id = UuidUtils.parseUuid(requestId, "id");
-
-        Request request = requestRepository.findOne(
-                        RequestSpecification.filter(context, RequestKind.SELL, null, null)
-                                .and((root, q, cb) -> cb.equal(root.get("id"), id)))
-                .orElseThrow(() -> new NotFoundException("Request not found"));
+        Request request = findRequestSaleInContext(requestId, context);
+        boolean removal = isRemoval(request);
 
         if (request.getStatus() != RequestStatus.ACTIVE) {
-            throw new ConflictException("Lot unavailable");
+            throw new ConflictException(removal ? REMOVAL_UNAVAILABLE_MESSAGE : LOT_UNAVAILABLE_MESSAGE);
         }
 
-        boolean hasDeals = dealRepository.existsBySellItem_Request_Id(id);
-        if (hasDeals) {
-            throw new ConflictException("Can't patch: lot has deals");
+        if (dealRepository.existsBySellItem_Request_Id(request.getId())) {
+            throw new ConflictException(removal ? REMOVAL_HAS_DEALS_MESSAGE : LOT_HAS_DEALS_MESSAGE);
         }
 
         List<RequestItemPatchDto> patches = patch != null ? patch : List.of();
+        validatePatchFields(patches);
 
         if (!patches.isEmpty()) {
-            // загружаем строки лота
             Map<UUID, RequestItem> itemsById = requestItemRepository
-                    .findByRequest_Id(id)
+                    .findByRequest_Id(request.getId())
                     .stream()
                     .collect(Collectors.toMap(RequestItem::getId, i -> i));
 
             for (RequestItemPatchDto p : patches) {
-                RequestItem item = itemsById.get(p.getId());
-                if (item == null) {
-                    throw new BadRequestException("Not belongs to lot");
+                if (p.getId() == null || !itemsById.containsKey(p.getId())) {
+                    throw new BusinessException(FORBIDDEN_FIELD_MESSAGE);
                 }
 
-                if (p.getPricePerUnit() != null && p.getPricePerUnit().compareTo(BigDecimal.ZERO) <= 0) {
-                    throw new BusinessException("Quantity must be greater than zero");
+                RequestItem item = itemsById.get(p.getId());
+
+                if (p.getPricePerUnit() != null
+                        && p.getPricePerUnit().compareTo(BigDecimal.ZERO) <= 0) {
+                    throw new BusinessException(PRICE_MESSAGE);
                 }
 
                 if (p.getMinQuantity() != null) {
                     if (p.getMinQuantity().compareTo(BigDecimal.ZERO) <= 0) {
-                        throw new BusinessException("Min Quantity must be greater than zero");
+                        throw new BusinessException(MIN_QUANTITY_MESSAGE);
                     }
-                    BigDecimal stock = item.getWarehouseItem().getQuantity();
+                    BigDecimal stock = item.getWarehouseItem() != null
+                            ? item.getWarehouseItem().getQuantity()
+                            : null;
                     if (stock != null && p.getMinQuantity().compareTo(stock) > 0) {
-                        throw new BusinessException("Must be greater than zero");
+                        throw new BusinessException(MIN_QUANTITY_MESSAGE);
                     }
                 }
             }
@@ -336,8 +469,24 @@ public class RequestService {
                 }
             }
             requestItemRepository.saveAll(itemsById.values());
+            request.setUpdatedAt(OffsetDateTime.now());
+            requestRepository.saveAndFlush(request);
         }
         return requestBuilder(request);
+    }
+
+    private void validatePatchFields(List<RequestItemPatchDto> patches) {
+        for (RequestItemPatchDto patch : patches) {
+            if (patch == null) {
+                throw new BusinessException(FORBIDDEN_FIELD_MESSAGE);
+            }
+            if (patch.hasDateFields()) {
+                throw new BusinessException(PATCH_DATES_MESSAGE);
+            }
+            if (patch.hasForbiddenFields()) {
+                throw new BusinessException(FORBIDDEN_FIELD_MESSAGE);
+            }
+        }
     }
 
     @Transactional
@@ -348,28 +497,34 @@ public class RequestService {
         SiteContextDto context = userAccessValidator.resolveContext(organizationId, keycloakId);
         userAccessValidator.requireNotAdmin(context.getUser());
 
-        UUID id = UuidUtils.parseUuid(requestId, "id");
-
         Request request = findRequestSaleInContext(requestId, context);
+        boolean removal = isRemoval(request);
 
         if (request.getStatus() != RequestStatus.ACTIVE) {
-            throw new ConflictException("Request unavailable");
+            throw new ConflictException(removal ? REMOVAL_UNAVAILABLE_MESSAGE : LOT_UNAVAILABLE_MESSAGE);
         }
 
         boolean hasActiveDeals = dealRepository.existsBySellItem_Request_IdAndStatusIn(
-                id,
-                List.of(DealStatus.PROPOSED, DealStatus.REQUESTED, DealStatus.CONFIRMED));
+                request.getId(), ACTIVE_DEAL_STATUSES);
         if (hasActiveDeals) {
-            throw new ConflictException("Unable to cancel: request has active deals");
+            throw new ConflictException(removal
+                    ? REMOVAL_HAS_ACTIVE_DEALS_MESSAGE
+                    : LOT_HAS_ACTIVE_DEALS_MESSAGE);
         }
 
         request.setStatus(RequestStatus.CANCELLED);
         request.setUpdatedAt(OffsetDateTime.now());
         requestRepository.saveAndFlush(request);
 
-        requestItemRepository.updateStatusByRequestId(id, RequestStatus.CANCELLED);
+        requestItemRepository.updateStatusByRequestId(request.getId(), RequestStatus.CANCELLED);
 
         return requestBuilder(request);
+    }
+
+    private boolean isRemoval(Request request) {
+        return request.getDeadlineAt() != null
+                || request.getDesiredDate() != null
+                || request.getDesiredTime() != null;
     }
 
 }

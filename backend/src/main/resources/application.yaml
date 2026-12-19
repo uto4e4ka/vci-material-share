@@ -52,6 +52,10 @@ app:
     same-site: ${AUTH_COOKIE_SAME_SITE}  # Lax | Strict | None
     access-max-age: ${AUTH_ACCESS_MAX_AGE}
     refresh-max-age: ${AUTH_REFRESH_MAX_AGE}
+  requests:
+    expire-schedule:
+      cron: "0 * * * * *"
+      zone: "UTC"
 
 keycloak:
   server-url: ${KEYCLOAK_SERVER_URL}

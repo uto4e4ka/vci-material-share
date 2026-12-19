@@ -1,0 +1,32 @@
+package com.vci_material_share.vci_material_share.service;
+
+import com.vci_material_share.vci_material_share.repository.ExpiredRequestRepository;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.util.List;
+import java.util.UUID;
+
+@Service
+public class ExpireOverdueRequestsService {
+
+    private static final Logger log = LoggerFactory.getLogger(ExpireOverdueRequestsService.class);
+
+    private final ExpiredRequestRepository repository;
+
+    public ExpireOverdueRequestsService(ExpiredRequestRepository repository) {
+        this.repository = repository;
+    }
+
+    @Transactional
+    public void execute() {
+        long start = System.currentTimeMillis();
+        List<UUID> expiredIds = repository.expireOverdueSellRequests();
+        long duration = System.currentTimeMillis() - start;
+
+        log.info("expire_overdue_sell_requests: updated={}, duration_ms={}",
+                expiredIds.size(), duration);
+    }
+}
