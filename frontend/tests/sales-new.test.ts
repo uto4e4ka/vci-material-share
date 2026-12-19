@@ -1,17 +1,20 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { ApiError } from '../src/api/client.ts';
-import { createLot, getFreeWarehouseItems } from '../src/api/sales.ts';
+import { createLot, createRemoval, getFreeWarehouseItems } from '../src/api/sales.ts';
 import {
   freeWarehouseItems,
   loadMockFreeWarehouseItems,
   mockCreateLot,
+  mockCreateRemoval,
 } from '../src/data/mockLotCreate.ts';
 import { mockWarehouse } from '../src/data/mockWarehouse.ts';
 import {
   LOT_ERROR,
   assertLotBodyHasNoForbiddenFields,
   buildCreateLotBody,
+  buildCreateRemovalBody,
+  changeSaleBranch,
   emptyLotDraft,
   isFreeWarehouseItem,
   isLotDraftDirty,
@@ -72,10 +75,96 @@ test('lot body has kind sell, no dates and no owner fields', () => {
   assertLotBodyHasNoForbiddenFields(body as unknown as Record<string, unknown>);
 });
 
-test('removal branch cannot build a timed sell body', () => {
-  const draft = emptyLotDraft();
-  draft.branch = 'removal';
-  assert.throws(() => buildCreateLotBody(draft), /срока|желаемой/);
+const removalDates = {
+  deadline_at: '2026-12-20T18:00',
+  desired_date: '2026-12-19',
+  desired_time: '10:30',
+};
+const removalNow = new Date('2026-12-14T12:00');
+
+function removalDraft() {
+  const items = freeWarehouseItems(mockWarehouse(personal));
+  const draft = changeSaleBranch(emptyLotDraft([items[0].id]), 'removal');
+  draft.lines = linesFromItems(items, draft.selectedIds, []);
+  draft.lines[0].price_per_unit = '28,50';
+  return { ...draft, ...removalDates };
+}
+
+test('switching back to lot clears dates and excludes them from its body (BR-08)', () => {
+  const removal = removalDraft();
+  assert.throws(() => buildCreateLotBody(removal), /срока|желаемой/);
+  const lot = changeSaleBranch(removal, 'lot');
+  assert.equal(lot.deadline_at, '');
+  assert.equal(lot.desired_date, '');
+  assert.equal(lot.desired_time, '');
+  assert.deepEqual(lot.lines, removal.lines);
+  assert.deepEqual(lot.selectedIds, removal.selectedIds);
+  assert.deepEqual(validateLotDraft(lot, new Set(lot.selectedIds)), {});
+  const body = buildCreateLotBody(lot);
+  for (const key of Object.keys(removalDates)) assert.equal(key in body, false);
+  assert.equal(changeSaleBranch(lot, 'removal').desired_time, '');
+});
+
+test('removal validates deadline, desired date and optional time before saving', () => {
+  const draft = removalDraft();
+  const validate = (patch: Partial<typeof draft>) =>
+    validateLotDraft({ ...draft, ...patch }, new Set(draft.selectedIds), removalNow);
+
+  assert.deepEqual(validate({ deadline_at: '', desired_date: '', desired_time: '' }), {
+    deadline_at: 'Укажите срок актуальности',
+    desired_date: 'Укажите желаемую дату вывоза',
+  });
+  assert.deepEqual(validate({ desired_date: '' }), { desired_date: 'Укажите желаемую дату вывоза' });
+  for (const deadline_at of ['2026-12-14T11:59', '2026-12-14T12:00']) {
+    assert.equal(validate({ deadline_at }).deadline_at, 'Срок должен быть позже текущего момента');
+  }
+  assert.equal(validate({ desired_date: '2026-12-13' }).desired_date, 'Желаемая дата не может быть раньше сегодняшней');
+  assert.equal(validate({ desired_date: '2026-12-21' }).desired_date, 'Желаемая дата не может быть позже срока');
+  assert.equal(validate({ desired_date: '2026-02-30' }).desired_date, 'Недопустимый формат даты');
+  assert.equal(validate({ deadline_at: '2026-12-20T24:00' }).deadline_at, 'Недопустимый формат даты');
+  assert.equal(validate({ desired_time: '24:00' }).desired_time, 'Недопустимый формат даты');
+  assert.deepEqual(validate({ desired_date: '2026-12-14', desired_time: '' }), {});
+  assert.deepEqual(validate({ desired_date: '2026-12-20', desired_time: '23:59' }), {});
+});
+
+test('removal body carries the local deadline offset and only publication fields', async () => {
+  const draft = removalDraft();
+  const body = buildCreateRemovalBody(draft);
+  assert.match(body.deadline_at, /^2026-12-20T18:00:00[+-]\d{2}:\d{2}$/);
+  assert.equal(new Date(body.deadline_at).getTime(), new Date(removalDates.deadline_at).getTime());
+  assert.deepEqual(body, {
+    kind: 'sell',
+    pickup_available: true,
+    delivery_available: true,
+    items: [{ warehouse_item_id: draft.selectedIds[0], price_per_unit: 28.5, min_quantity: 1 }],
+    deadline_at: body.deadline_at,
+    desired_date: '2026-12-19',
+    desired_time: '10:30',
+  });
+  assert.equal('desired_time' in buildCreateRemovalBody({ ...draft, desired_time: '' }), false);
+  assert.equal('desired_time' in buildCreateRemovalBody({ ...draft, desired_date: '' }), false);
+  const result = await mockCreateRemoval(personal, body, new AbortController().signal);
+  assert.ok(result.id);
+});
+
+test('removal branch and all date fields make the form dirty (J7)', () => {
+  assert.equal(isLotDraftDirty(changeSaleBranch(emptyLotDraft(), 'removal')), true);
+  for (const [field, value] of Object.entries(removalDates)) {
+    assert.equal(isLotDraftDirty({ ...emptyLotDraft(), [field]: value }), true);
+  }
+  assert.equal(isLotDraftDirty(changeSaleBranch({ ...emptyLotDraft(), ...removalDates }, 'lot')), false);
+});
+
+test('removal 400 errors target date fields (§6.2)', () => {
+  const mapped = lotFieldErrors({
+    fields: { desiredTime: 'Недопустимый формат даты' },
+    message: 'Желаемая дата задаётся только вместе со сроком актуальности',
+  }, [], 'removal');
+  assert.deepEqual(mapped.fields, {
+    desired_time: 'Недопустимый формат даты',
+    deadline_at: 'Желаемая дата задаётся только вместе со сроком актуальности',
+  });
+  assert.equal(lotErrorBanner('Ошибка запроса (400)', mapped), '');
 });
 
 test('dirty form detection covers selection and flags for J7', () => {
@@ -214,6 +303,78 @@ test('POST /requests sends kind sell and omits dates, owner and status', async (
   assert.equal(seen[1].headers.get('X-Organization-Id'), 'org-1');
   assert.equal(JSON.stringify(seen[0].body).includes('deadline_at'), false);
   assert.equal(JSON.stringify(seen[1].body).includes('owner_user_id'), false);
+});
+
+const removalBody = {
+  kind: 'sell' as const,
+  pickup_available: true,
+  delivery_available: false,
+  deadline_at: '2026-12-05T18:00:00+03:00',
+  desired_date: '2026-12-01',
+  desired_time: '10:00',
+  owner_user_id: 'user-1',
+  status: 'active',
+  location: 'Склад',
+  comment: 'не отправлять',
+  items: [{
+    warehouse_item_id: 'item-1',
+    price_per_unit: 350,
+    min_quantity: 5,
+  }],
+};
+
+test('POST removal sends dates and omits owner, status, location and empty time', async () => {
+  const seen: { url: string; method: string; headers: Headers; credentials?: RequestCredentials; body: unknown }[] = [];
+  await withFetch(async (input, init) => {
+    seen.push({
+      url: String(input),
+      method: init?.method ?? 'GET',
+      headers: new Headers(init?.headers),
+      credentials: init?.credentials,
+      body: JSON.parse(String(init?.body)),
+    });
+    return new Response(JSON.stringify({ id: 'removal-1', status: 'active' }), { status: 201 });
+  }, async () => {
+    const personalCreated = await createRemoval(ownUser, removalBody, new AbortController().signal);
+    const orgCreated = await createRemoval(ownOrg, { ...removalBody, desired_time: '' }, new AbortController().signal);
+    assert.equal(personalCreated.id, 'removal-1');
+    assert.equal(orgCreated.id, 'removal-1');
+  });
+
+  assert.equal(seen[0].url, '/api/v1/requests');
+  assert.equal(seen[0].method, 'POST');
+  assert.equal(seen[0].credentials, 'include');
+  assert.equal(seen[0].headers.has('X-Organization-Id'), false);
+  assert.equal(seen[0].headers.has('Authorization'), false);
+  assert.deepEqual(seen[0].body, {
+    kind: 'sell',
+    pickup_available: true,
+    delivery_available: false,
+    deadline_at: '2026-12-05T18:00:00+03:00',
+    desired_date: '2026-12-01',
+    desired_time: '10:00',
+    items: [{ warehouse_item_id: 'item-1', price_per_unit: 350, min_quantity: 5 }],
+  });
+  assert.equal(seen[1].headers.get('X-Organization-Id'), 'org-1');
+  assert.equal('desired_time' in (seen[1].body as object), false);
+  assert.equal(JSON.stringify(seen[0].body).includes('owner_user_id'), false);
+  assert.equal(JSON.stringify(seen[0].body).includes('comment'), false);
+  assert.equal(JSON.stringify(seen[0].body).includes('location'), false);
+  assert.equal(JSON.stringify(seen[0].body).includes('status'), false);
+});
+
+test('an empty removal does not call POST', async () => {
+  let calls = 0;
+  await withFetch(async () => {
+    calls += 1;
+    return new Response('{}', { status: 201 });
+  }, async () => {
+    await assert.rejects(
+      createRemoval(ownUser, { ...removalBody, items: [] }, new AbortController().signal),
+      (error: unknown) => error instanceof ApiError && error.status === 400 && error.message === LOT_ERROR.noItems,
+    );
+  });
+  assert.equal(calls, 0);
 });
 
 test('an empty lot does not call POST', async () => {

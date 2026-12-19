@@ -7,6 +7,7 @@ import {
   Navigate,
   Outlet,
   useLocation,
+  useNavigate,
 } from 'react-router-dom';
 import { NavigationMenu } from './components/NavigationMenu';
 import { Sidebar } from './components/Sidebar';
@@ -33,6 +34,7 @@ import { RequireAuth, FullScreenSpinner } from './auth/RequireAuth';
 import { useAuth } from './auth/AuthContext';
 import { getPageTitle } from './config/nav';
 import { useMediaQuery } from './hooks/useMediaQuery';
+import { REMOVAL_PUBLISHED } from './sales/lotDraft';
 
 // Вспомогательная функция расчета расстояния
 function getDistanceFromLatLonInKm(lat1: number, lon1: number, lat2: number, lon2: number) {
@@ -264,6 +266,25 @@ const AppLayout = () => {
   return <SitesContextProvider>{layout}</SitesContextProvider>;
 };
 
+function SalesRoute() {
+  const { state } = useLocation();
+  const navigate = useNavigate();
+  const published = state?.message === REMOVAL_PUBLISHED;
+
+  useEffect(() => {
+    if (!published) return;
+    const timer = window.setTimeout(() => navigate('/sales', { replace: true, state: null }), 4000);
+    return () => window.clearTimeout(timer);
+  }, [navigate, published]);
+
+  return (
+    <>
+      {published && <p role="status" className="bg-green-50 px-6 py-3 text-sm text-green-800">{REMOVAL_PUBLISHED}</p>}
+      <SalesPage />
+    </>
+  );
+}
+
 const router = createBrowserRouter(
   createRoutesFromElements(
     <>
@@ -280,7 +301,7 @@ const router = createBrowserRouter(
             <Route path="/warehouse" element={<WarehousePage />} />
             <Route path="/warehouse/new" element={<WarehouseFormPage />} />
             <Route path="/warehouse/:id" element={<WarehouseItemPage />} />
-            <Route path="/sales" element={<SalesPage />} />
+            <Route path="/sales" element={<SalesRoute />} />
             <Route path="/sales/:id" element={<SaleEditPage />} />
             <Route element={<RequireAuth><Outlet /></RequireAuth>}>
               <Route path="/profile" element={<StubPage title="Профиль" />} />

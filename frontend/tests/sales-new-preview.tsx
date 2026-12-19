@@ -8,9 +8,9 @@ import { SitesContext } from '../src/context/SitesContext';
 import { getActiveNavId } from '../src/config/nav';
 import { SalesNewPage } from '../src/pages/SalesNewPage';
 import { SalesPage } from '../src/pages/SalesPage';
-import { loadMockFreeWarehouseItems, mockCreateLot } from '../src/data/mockLotCreate';
+import { loadMockFreeWarehouseItems, mockCreateLot, mockCreateRemoval } from '../src/data/mockLotCreate';
 import { loadMockSales } from '../src/data/mockSales';
-import type { CreateLotSaver, FreeItemsLoader } from '../src/api/sales';
+import type { CreateLotSaver, CreateRemovalSaver, FreeItemsLoader } from '../src/api/sales';
 import '../src/index.css';
 
 function previewFreeLoader(scenario: string): FreeItemsLoader {
@@ -31,6 +31,15 @@ function previewSave(scenario: string): CreateLotSaver {
   };
 }
 
+function previewSaveRemoval(scenario: string): CreateRemovalSaver {
+  return async (context, body, signal) => {
+    if (scenario === 'conflict') {
+      throw new ApiError(409, { message: 'Позиция уже выставлена в другой продаже' });
+    }
+    return mockCreateRemoval(context, body, signal);
+  };
+}
+
 function PreviewPage() {
   const [scenario, setScenario] = useState('ready');
   const [organizationId, selectOrganization] = useState<string | null>(null);
@@ -38,6 +47,7 @@ function PreviewPage() {
   const location = useLocation();
   const loadFreeItems = useMemo(() => previewFreeLoader(scenario), [scenario]);
   const saveLot = useMemo(() => previewSave(scenario), [scenario]);
+  const saveRemoval = useMemo(() => previewSaveRemoval(scenario), [scenario]);
   const user = {
     id: 'fictional-preview-user',
     keycloak_id: 'fictional-keycloak',
@@ -111,7 +121,7 @@ function PreviewPage() {
         <Routes>
           <Route
             path="/sales/new"
-            element={<SalesNewPage key={scenario} loadFreeItems={loadFreeItems} saveLot={saveLot} />}
+            element={<SalesNewPage key={scenario} loadFreeItems={loadFreeItems} saveLot={saveLot} saveRemoval={saveRemoval} />}
           />
           <Route path="/sales" element={<SalesPage loadSales={loadMockSales} />} />
         </Routes>
