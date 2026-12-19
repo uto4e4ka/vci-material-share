@@ -83,8 +83,14 @@ function PreviewPage() {
     context: SalesContext,
   ) => {
     setCalls((current) => ({ ...current, cancel: current.cancel + 1 }));
-    return parseSaleDetail(raw({ deadline_at: null, desired_date: null, desired_time: null, status: 'CANCELLED' }), context);
-  }, []);
+    const removal = scenario !== 'lot';
+    return parseSaleDetail(raw({
+      ...(removal ? {} : { deadline_at: null, desired_date: null, desired_time: null }),
+      status: 'CANCELLED',
+      has_deals: false,
+      has_active_deals: false,
+    }), context);
+  }, [scenario]);
   const user = {
     id: ownerId,
     keycloak_id: 'fictional-keycloak',

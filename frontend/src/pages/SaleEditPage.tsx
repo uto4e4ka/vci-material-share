@@ -149,7 +149,8 @@ function SaleEditor({
 
   async function mutate(action: 'save' | 'cancel', event?: FormEvent) {
     event?.preventDefault();
-    if (!sale || !saleMutationsLive(sale) || !actions?.visible || savingRef.current || cancellingRef.current) return;
+    if (!sale || !actions?.visible || savingRef.current || cancellingRef.current) return;
+    if (action === 'save' && !saleMutationsLive(sale)) return;
     if (action === 'save' ? actions.editReason : actions.cancelReason) return;
     const patch = action === 'save' ? buildLotPatch(sale, draft) : null;
     setError('');
@@ -173,9 +174,11 @@ function SaleEditor({
       setDraft(draftFromSale(nextSale));
       setLoad({ state: 'ready', sale: nextSale });
       setErrors({});
-      setBanner(action === 'save' ? 'Изменения сохранены' : 'Лот снят с публикации');
+      setBanner(action === 'save'
+        ? 'Изменения сохранены'
+        : (sale.sale_type === 'removal' ? 'Заявка снята с публикации' : 'Лот снят с публикации'));
     } catch (failure) {
-      const result = saleError(failure, action);
+      const result = saleError(failure, action, sale.sale_type);
       if (controller.signal.aborted || result.state === 'aborted') return;
       if (result.state === 'error') setError(result.message);
       else setLoad(result);
@@ -225,7 +228,8 @@ function SaleEditor({
                   {sale.sale_type === 'removal' && (
                     <div>
                       <button type="button" className={secondary} disabled={Boolean(actions.cancelReason || pending)}
-                        aria-describedby={actions.cancelReason ? 'sale-cancel-reason' : undefined}>
+                        aria-describedby={actions.cancelReason ? 'sale-cancel-reason' : undefined}
+                        onClick={() => dialog.current?.showModal()}>
                         Снять с публикации
                       </button>
                       {actions.cancelReason && <p id="sale-cancel-reason" className="mt-1 max-w-xs text-xs text-gray-600">{actions.cancelReason}</p>}
@@ -340,13 +344,17 @@ function SaleEditor({
               ) : <p className="mt-2 text-sm text-gray-600">Сделок нет</p>}
             </section>
 
-            {actions.visible && sale.sale_type === 'lot' && (
+            {actions.visible && (
               <dialog ref={dialog} aria-labelledby="sale-cancel-title" aria-describedby="sale-cancel-description"
                 onCancel={(event) => { if (cancellingRef.current) event.preventDefault(); }}
                 className="m-auto w-[calc(100%-2rem)] max-w-lg rounded-2xl border border-gray-200 bg-white p-6 backdrop:bg-black/40">
-                <h3 id="sale-cancel-title" className="text-xl font-semibold">Снять лот с публикации?</h3>
+                <h3 id="sale-cancel-title" className="text-xl font-semibold">
+                  Снять {sale.sale_type === 'removal' ? 'заявку' : 'лот'} с публикации?
+                </h3>
                 <p id="sale-cancel-description" className="mt-3 text-sm text-gray-600">
-                  Статус изменится на «Отменена», лот исчезнет с карты, а позиции вернутся на склад со статусом «Свободна». Действие необратимо.
+                  {sale.sale_type === 'removal'
+                    ? 'Статус изменится на «Отменена», заявка исчезнет с карты, а позиции вернутся на склад со статусом «Свободна». Действие необратимо.'
+                    : 'Статус изменится на «Отменена», лот исчезнет с карты, а позиции вернутся на склад со статусом «Свободна». Действие необратимо.'}
                 </p>
                 <div className="mt-5 flex flex-wrap justify-end gap-3" aria-busy={pending === 'cancel'}>
                   <button type="button" autoFocus disabled={pending !== null} className={secondary}
