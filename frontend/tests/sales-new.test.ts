@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { ApiError } from '../src/api/client.ts';
-import { createLot, getFreeWarehouseItems } from '../src/api/sales.ts';
+import { createLot, createRemoval, getFreeWarehouseItems } from '../src/api/sales.ts';
 import {
   freeWarehouseItems,
   loadMockFreeWarehouseItems,
@@ -303,6 +303,78 @@ test('POST /requests sends kind sell and omits dates, owner and status', async (
   assert.equal(seen[1].headers.get('X-Organization-Id'), 'org-1');
   assert.equal(JSON.stringify(seen[0].body).includes('deadline_at'), false);
   assert.equal(JSON.stringify(seen[1].body).includes('owner_user_id'), false);
+});
+
+const removalBody = {
+  kind: 'sell' as const,
+  pickup_available: true,
+  delivery_available: false,
+  deadline_at: '2026-12-05T18:00:00+03:00',
+  desired_date: '2026-12-01',
+  desired_time: '10:00',
+  owner_user_id: 'user-1',
+  status: 'active',
+  location: 'Склад',
+  comment: 'не отправлять',
+  items: [{
+    warehouse_item_id: 'item-1',
+    price_per_unit: 350,
+    min_quantity: 5,
+  }],
+};
+
+test('POST removal sends dates and omits owner, status, location and empty time', async () => {
+  const seen: { url: string; method: string; headers: Headers; credentials?: RequestCredentials; body: unknown }[] = [];
+  await withFetch(async (input, init) => {
+    seen.push({
+      url: String(input),
+      method: init?.method ?? 'GET',
+      headers: new Headers(init?.headers),
+      credentials: init?.credentials,
+      body: JSON.parse(String(init?.body)),
+    });
+    return new Response(JSON.stringify({ id: 'removal-1', status: 'active' }), { status: 201 });
+  }, async () => {
+    const personalCreated = await createRemoval(ownUser, removalBody, new AbortController().signal);
+    const orgCreated = await createRemoval(ownOrg, { ...removalBody, desired_time: '' }, new AbortController().signal);
+    assert.equal(personalCreated.id, 'removal-1');
+    assert.equal(orgCreated.id, 'removal-1');
+  });
+
+  assert.equal(seen[0].url, '/api/v1/requests');
+  assert.equal(seen[0].method, 'POST');
+  assert.equal(seen[0].credentials, 'include');
+  assert.equal(seen[0].headers.has('X-Organization-Id'), false);
+  assert.equal(seen[0].headers.has('Authorization'), false);
+  assert.deepEqual(seen[0].body, {
+    kind: 'sell',
+    pickup_available: true,
+    delivery_available: false,
+    deadline_at: '2026-12-05T18:00:00+03:00',
+    desired_date: '2026-12-01',
+    desired_time: '10:00',
+    items: [{ warehouse_item_id: 'item-1', price_per_unit: 350, min_quantity: 5 }],
+  });
+  assert.equal(seen[1].headers.get('X-Organization-Id'), 'org-1');
+  assert.equal('desired_time' in (seen[1].body as object), false);
+  assert.equal(JSON.stringify(seen[0].body).includes('owner_user_id'), false);
+  assert.equal(JSON.stringify(seen[0].body).includes('comment'), false);
+  assert.equal(JSON.stringify(seen[0].body).includes('location'), false);
+  assert.equal(JSON.stringify(seen[0].body).includes('status'), false);
+});
+
+test('an empty removal does not call POST', async () => {
+  let calls = 0;
+  await withFetch(async () => {
+    calls += 1;
+    return new Response('{}', { status: 201 });
+  }, async () => {
+    await assert.rejects(
+      createRemoval(ownUser, { ...removalBody, items: [] }, new AbortController().signal),
+      (error: unknown) => error instanceof ApiError && error.status === 400 && error.message === LOT_ERROR.noItems,
+    );
+  });
+  assert.equal(calls, 0);
 });
 
 test('an empty lot does not call POST', async () => {

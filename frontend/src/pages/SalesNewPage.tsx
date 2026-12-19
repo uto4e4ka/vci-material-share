@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { ApiError } from '../api/client';
-import { createLot, getFreeWarehouseItems } from '../api/sales';
+import { createLot, createRemoval, getFreeWarehouseItems } from '../api/sales';
 import type { CreateLotSaver, FreeItemsLoader } from '../api/sales';
 import { useAuth } from '../auth/AuthContext';
 import { redirectToKeycloak } from '../auth/keycloak';
@@ -10,7 +10,7 @@ import { saveReturnPath } from '../auth/returnPath';
 import { menuRoleFromAuth } from '../config/nav';
 import { useSitesContext } from '../context/SitesContext';
 import type { SitesContextValue } from '../context/SitesContext';
-import { mockCreateRemoval, type CreateRemovalSaver } from '../data/mockLotCreate';
+import type { CreateRemovalSaver } from '../data/mockLotCreate';
 import { UNIT_LABELS } from '../data/mockWarehouse';
 import type { WarehouseItem } from '../data/mockWarehouse';
 import {
@@ -89,7 +89,7 @@ function receivingSummary(draft: LotDraft): string {
 export function SalesNewPage({
   loadFreeItems = getFreeWarehouseItems,
   saveLot = createLot,
-  saveRemoval = mockCreateRemoval,
+  saveRemoval = createRemoval,
 }: {
   loadFreeItems?: FreeItemsLoader;
   saveLot?: CreateLotSaver;
