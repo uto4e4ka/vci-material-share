@@ -5,14 +5,6 @@ import { useAuth } from '../auth/AuthContext';
 import { FullScreenSpinner } from '../auth/RequireAuth';
 import { consumeReturnPath } from '../auth/returnPath';
 
-type Role = 'BUYER' | 'SELLER' | 'BOTH';
-
-const ROLES: { value: Role; label: string }[] = [
-  { value: 'BOTH', label: 'Покупаю и продаю' },
-  { value: 'BUYER', label: 'Только покупаю' },
-  { value: 'SELLER', label: 'Только продаю' },
-];
-
 const inputClass =
   'w-full rounded-xl border border-gray-200 bg-white px-3.5 py-2.5 text-sm text-gray-900 outline-none focus:border-green-500';
 
@@ -22,8 +14,6 @@ export const OnboardingPage: React.FC = () => {
 
   const [fullName, setFullName] = useState(me?.name ?? '');
   const [phone, setPhone] = useState('');
-  const [companyName, setCompanyName] = useState('');
-  const [role, setRole] = useState<Role>('BOTH');
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
@@ -43,8 +33,6 @@ export const OnboardingPage: React.FC = () => {
         body: JSON.stringify({
           full_name: fullName.trim(),
           phone: phone.trim(),
-          company_name: companyName.trim() || null,
-          role,
         }),
       });
       await refresh();
@@ -90,28 +78,6 @@ export const OnboardingPage: React.FC = () => {
           />
           {fieldErrors.phone && <span className="text-xs text-red-600">{fieldErrors.phone}</span>}
         </label>
-
-        <label className="flex flex-col gap-1.5 text-sm font-medium text-gray-700">
-          Компания <span className="font-normal text-gray-400">необязательно</span>
-          <input className={inputClass} value={companyName} onChange={(e) => setCompanyName(e.target.value)} />
-        </label>
-
-        <fieldset className="flex flex-col gap-2">
-          <legend className="mb-1.5 text-sm font-medium text-gray-700">Как вы будете пользоваться сервисом</legend>
-          {ROLES.map((option) => (
-            <label key={option.value} className="flex items-center gap-2 text-sm text-gray-700">
-              <input
-                type="radio"
-                name="role"
-                value={option.value}
-                checked={role === option.value}
-                onChange={() => setRole(option.value)}
-                className="accent-green-600"
-              />
-              {option.label}
-            </label>
-          ))}
-        </fieldset>
 
         {error && <p className="rounded-xl bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
 
