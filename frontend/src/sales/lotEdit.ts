@@ -43,11 +43,6 @@ export function removalNotice(sale: Pick<SaleDetail, 'sale_type' | 'status' | 'h
   return null;
 }
 
-// Живая правка цены заявки на вывоз подключается отдельной подзадачей.
-export function saleMutationsLive(sale: Pick<SaleDetail, 'sale_type'>) {
-  return sale.sale_type !== 'removal';
-}
-
 export function leavesSaleOnContextChange(contextChanged: boolean, loadState: string) {
   return contextChanged && loadState === 'notFound';
 }

@@ -10,11 +10,8 @@ import {
   useNavigate,
 } from 'react-router-dom';
 import { NavigationMenu } from './components/NavigationMenu';
-import { Sidebar } from './components/Sidebar';
 import { TopBar } from './components/home/TopBar';
-import { Map } from './components/Map';
 import { PagePlaceholder } from './components/PagePlaceholder';
-import { MOCK_MATERIALS, type Material } from './data/mockMaterials';
 import { HomePage } from './pages/HomePage';
 import { WarehousePage } from './pages/WarehousePage';
 import { WarehouseFormPage } from './pages/WarehouseFormPage';
@@ -36,139 +33,12 @@ import { getPageTitle } from './config/nav';
 import { useMediaQuery } from './hooks/useMediaQuery';
 import { REMOVAL_PUBLISHED } from './sales/lotDraft';
 
-// Вспомогательная функция расчета расстояния
-function getDistanceFromLatLonInKm(lat1: number, lon1: number, lat2: number, lon2: number) {
-  const R = 6371;
-  const dLat = ((lat2 - lat1) * Math.PI) / 180;
-  const dLon = ((lon2 - lon1) * Math.PI) / 180;
-  const a =
-    Math.sin(dLat / 2) * Math.sin(dLat / 2) +
-    Math.cos((lat1 * Math.PI) / 180) *
-      Math.cos((lat2 * Math.PI) / 180) *
-      Math.sin(dLon / 2) *
-      Math.sin(dLon / 2);
-  const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
-  return R * c;
-}
-
-const DEFAULT_CENTER = { lat: 55.751244, lng: 37.618423 };
-
-// Страница с Картой и Фильтрами
-const MapPage = () => {
-  const [userCenter, setUserCenter] = useState(DEFAULT_CENTER);
-  const [locationName, setLocationName] = useState('Москва');
-  const [isLocating, setIsLocating] = useState(() => 'geolocation' in navigator);
-
-  const [selectedMaterial, setSelectedMaterial] = useState<Material | null>(null);
-  const [selectedCategory, setSelectedCategory] = useState<string>('');
-  const [dealTypes, setDealTypes] = useState({ free: true, sale: true });
-  const [radius, setRadius] = useState<number>(0);
-
-  const requestGeolocation = () => {
-    navigator.geolocation.getCurrentPosition(
-      (position) => {
-        const newCoords = {
-          lat: position.coords.latitude,
-          lng: position.coords.longitude,
-        };
-        setUserCenter(newCoords);
-        setLocationName('Моё местоположение');
-        setIsLocating(false);
-      },
-      (error) => {
-        setIsLocating(false);
-        console.warn('Ошибка геолокации:', error);
-      },
-      {
-        enableHighAccuracy: true,
-        timeout: 10000,
-        maximumAge: 0,
-      }
-    );
-  };
-
-  const handleUseMyLocation = () => {
-    if (!navigator.geolocation) {
-      alert('Ваш браузер не поддерживает геолокацию.');
-      return;
-    }
-    setIsLocating(true);
-    requestGeolocation();
-  };
-
-  useEffect(() => {
-    if ('geolocation' in navigator) requestGeolocation();
-  }, []);
-
-  const handleSearchLocation = async (query: string) => {
-    try {
-      const response = await fetch(
-        `https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(query)}`
-      );
-      const data = await response.json();
-
-      if (data && data.length > 0) {
-        const { lat, lon } = data[0];
-        setUserCenter({ lat: parseFloat(lat), lng: parseFloat(lon) });
-        setLocationName(query);
-      } else {
-        alert('Город или адрес не найден');
-      }
-    } catch (error) {
-      console.error('Ошибка геокодинга:', error);
-    }
-  };
-
-  const handleDealTypeChange = (type: 'free' | 'sale') => {
-    setDealTypes((prev) => ({ ...prev, [type]: !prev[type] }));
-  };
-
-  const filteredMaterials = MOCK_MATERIALS.filter((item) => {
-    if (selectedCategory && item.category !== selectedCategory) return false;
-    if (!dealTypes[item.dealType]) return false;
-
-    if (radius > 0) {
-      const distance = getDistanceFromLatLonInKm(
-        userCenter.lat,
-        userCenter.lng,
-        item.lat,
-        item.lng
-      );
-      if (distance > radius) return false;
-    }
-
-    return true;
-  });
-
-  return (
-    <div className="flex flex-col h-full min-h-0 w-full overflow-hidden">
-      <div className="flex flex-1 min-h-0 overflow-hidden">
-        <Sidebar
-          materials={filteredMaterials}
-          selectedMaterial={selectedMaterial}
-          onSelectMaterial={setSelectedMaterial}
-          selectedCategory={selectedCategory}
-          onCategoryChange={setSelectedCategory}
-          dealTypes={dealTypes}
-          onDealTypeChange={handleDealTypeChange}
-          radius={radius}
-          onRadiusChange={setRadius}
-          locationName={locationName}
-          onSearchLocation={handleSearchLocation}
-          onUseMyLocation={handleUseMyLocation}
-          isLocating={isLocating}
-        />
-        <Map
-          materials={filteredMaterials}
-          selectedMaterial={selectedMaterial}
-          onSelectMaterial={setSelectedMaterial}
-          userCenter={userCenter}
-          radius={radius}
-        />
-      </div>
-    </div>
-  );
-};
+const MapPage = () => (
+  <PagePlaceholder
+    title="Карта"
+    description="Раздел в разработке — предложения появятся после подключения API продаж."
+  />
+);
 
 // Заглушки для функционала
 const PlanningPage = () => <div className="p-8"><h1 className="text-2xl font-bold">Планирование</h1></div>;
