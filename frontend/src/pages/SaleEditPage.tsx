@@ -12,7 +12,7 @@ import type { SitesContextValue } from '../context/SitesContext';
 import { displaySaleNumber, formatCalendarDate, formatClockTime, formatSaleDeadline, SALE_STATUS_LABELS, SALE_TYPE_LABELS } from '../data/mockSales';
 import type { SalesContext } from '../data/mockSales';
 import { UNIT_LABELS } from '../data/mockWarehouse';
-import { buildLotPatch, cardActions, draftFromSale, EDIT_FIELDS, leavesSaleOnContextChange, removalNotice, saleError, saleMutationsLive } from '../sales/lotEdit';
+import { buildLotPatch, cardActions, draftFromSale, EDIT_FIELDS, leavesSaleOnContextChange, removalNotice, saleError } from '../sales/lotEdit';
 import type { EditDraft, EditErrors } from '../sales/lotEdit';
 
 const card = 'rounded-2xl border border-gray-200 bg-white p-4 md:p-6';
@@ -150,7 +150,6 @@ function SaleEditor({
   async function mutate(action: 'save' | 'cancel', event?: FormEvent) {
     event?.preventDefault();
     if (!sale || !actions?.visible || savingRef.current || cancellingRef.current) return;
-    if (action === 'save' && !saleMutationsLive(sale)) return;
     if (action === 'save' ? actions.editReason : actions.cancelReason) return;
     const patch = action === 'save' ? buildLotPatch(sale, draft) : null;
     setError('');
