@@ -6,7 +6,7 @@ import { formatCalendarDate, formatClockTime, formatSaleDeadline } from '../src/
 import {
   buildLotPatch, CANCEL_DEALS, cardActions, draftFromSale, EDIT_DEALS, leavesSaleOnContextChange,
   lotActions, REMOVAL_ACTIVE_DEALS_BANNER, REMOVAL_BLOCKED_BANNER, REMOVAL_CANCEL_DEALS, REMOVAL_EDIT_DEALS,
-  REMOVAL_EXPIRED_BANNER, removalNotice, saleError, saleMutationsLive,
+  REMOVAL_EXPIRED_BANNER, removalNotice, saleError,
 } from '../src/sales/lotEdit.ts';
 
 const personal = { userId: 'user-1', organizationId: null };
@@ -116,6 +116,39 @@ test('PATCH sends a bare array with request item IDs and only the editable field
   });
 });
 
+test('removal PATCH sends only item price and min quantity, without dates', async () => {
+  const sale = parseSaleDetail(dto({
+    deadline_at: '2026-12-16T15:00:00Z',
+    desired_date: '2026-12-10',
+    desired_time: '10:00:00',
+    has_deals: false,
+    has_active_deals: false,
+  }), personal);
+  const draft = draftFromSale(sale);
+  draft[sale.items[0].id] = { price_per_unit: '410', min_quantity: '6' };
+  const patch = buildLotPatch(sale, draft);
+  assert.ok(patch.body);
+  await withFetch(async (input, init) => {
+    assert.equal(input, '/api/v1/requests/lot%2F1');
+    assert.equal(init?.method, 'PATCH');
+    assert.deepEqual(JSON.parse(String(init?.body)), [
+      { id: 'request-item-1', price_per_unit: 410, min_quantity: 6 },
+    ]);
+    return Response.json(dto({
+      deadline_at: '2026-12-16T15:00:00Z',
+      desired_date: '2026-12-10',
+      desired_time: '10:00:00',
+      has_deals: false,
+      items: [{ ...dto().items[0], price_per_unit: 410, min_quantity: 6 }],
+    }));
+  }, async () => {
+    const updated = await updateSale(id, personal, patch.body ?? []);
+    assert.equal(updated.sale_type, 'removal');
+    assert.equal(updated.items[0].price_per_unit, 410);
+    assert.equal(updated.desired_date, '2026-12-10');
+  });
+});
+
 test('invalid edit fields prevent building a PATCH body', () => {
   const sale = parseSaleDetail(dto(), personal);
   for (const [price, minimum] of [['0', '0'], ['Infinity', '20,51'], ['1.2.3', '-1'], ['0x10', '']]) {
@@ -170,6 +203,7 @@ test('HTTP errors propagate through the API and map to card states and action-sp
         assert.equal(error.status, status);
         assert.deepEqual(saleError(error, 'save'), message ? { state, message } : { state });
         if (status === 409) {
+          assert.deepEqual(saleError(error, 'save', 'removal'), { state: 'error', message: REMOVAL_EDIT_DEALS });
           assert.deepEqual(saleError(error, 'cancel'), { state: 'error', message: CANCEL_DEALS });
           assert.deepEqual(saleError(error, 'cancel', 'removal'), { state: 'error', message: REMOVAL_CANCEL_DEALS });
         }
@@ -181,7 +215,7 @@ test('HTTP errors propagate through the API and map to card states and action-sp
   assert.deepEqual(saleError(new TypeError('Network error'), 'load'), { state: 'error', message: 'Не удалось загрузить лот' });
 });
 
-test('removal card keeps dates read-only, hides closed actions, and saves without a live PATCH', () => {
+test('removal card keeps dates read-only, hides closed actions, and allows save without deals', () => {
   const removal = parseSaleDetail(dto({
     deadline_at: '2026-12-16T15:00:00Z',
     desired_date: '2026-12-10',
@@ -205,8 +239,6 @@ test('removal card keeps dates read-only, hides closed actions, and saves withou
   });
   assert.equal(cardActions(removal, false).visible, false);
   assert.equal(cardActions({ ...removal, has_deals: false, has_active_deals: false }, true).editReason, undefined);
-  assert.equal(saleMutationsLive(removal), false);
-  assert.equal(saleMutationsLive(parseSaleDetail(dto(), personal)), true);
   assert.equal(parseSaleDetail(dto(), personal).desired_date, null);
   assert.equal(parseSaleDetail(dto(), personal).desired_time, null);
 
