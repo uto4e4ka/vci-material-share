@@ -25,8 +25,8 @@ docker compose up -d --build
 
 ### Документация API (Swagger/OpenAPI)
 
-- **Swagger UI:** http://localhost:8080/docs (на стенде — `<адрес стенда>/docs`)
-- **OpenAPI JSON:** http://localhost:8080/v3/api-docs (на стенде — `<адрес стенда>/v3/api-docs`)
+- **Swagger UI:** http://localhost:8080/docs
+- **OpenAPI JSON:** http://localhost:8080/v3/api-docs
 
 Спецификация покрывает все эндпоинты бэкенда: метод и путь, тело/параметры, ответы успеха и ошибок,
 права и требования к входу.
