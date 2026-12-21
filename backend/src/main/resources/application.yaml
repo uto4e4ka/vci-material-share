@@ -74,3 +74,11 @@ minio:
   bucket: ${MINIO_BUCKET_NAME}
   # Адрес для браузера: на стенде — внешний, не localhost
   public-url: ${MINIO_PUBLIC_URL}
+
+# OpenAPI/Swagger: UI на /docs, JSON спецификации на /v3/api-docs.
+# Путь продублирован в README и в SecurityConfig (доступ без JWT).
+springdoc:
+  api-docs:
+    path: /v3/api-docs
+  swagger-ui:
+    path: /docs

@@ -21,7 +21,6 @@ import com.vci_material_share.vci_material_share.repository.RequestRepository;
 import com.vci_material_share.vci_material_share.repository.WarehouseItemRepository;
 import com.vci_material_share.vci_material_share.secure.UserAccessValidator;
 import com.vci_material_share.vci_material_share.specification.RequestSpecification;
-import jakarta.ws.rs.BadRequestException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.jpa.domain.Specification;
@@ -425,7 +424,7 @@ public class RequestService {
             for (RequestItemPatchDto p : patches) {
                 RequestItem item = itemsById.get(p.getId());
                 if (item == null) {
-                    throw new BadRequestException("Not belongs to lot");
+                    throw new BusinessException("Позиция не принадлежит лоту");
                 }
 
                 if (p.getPricePerUnit() != null && p.getPricePerUnit().compareTo(BigDecimal.ZERO) <= 0) {
