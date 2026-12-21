@@ -18,5 +18,12 @@
 ```mvn spring-boot:run```
 
 # Документация API
+- Swagger UI: http://localhost:8080/docs (на стенде — `<адрес стенда>/docs`)
+- OpenAPI JSON: http://localhost:8080/v3/api-docs
 - [Авторизация и регистрация](docs/api/auth.md)
-- [Площадки (`SiteController`)](docs/api/site.md)
+- [Площадки (`SiteController`)](docs/api/site-crud.md)
+
+Спецификация OpenAPI — основной контракт API: она описывает все эндпоинты,
+тела и параметры запросов, ответы успеха и ошибок, требования к JWT-cookie и
+заголовку `X-Organization-Id`. Путь Swagger UI задаётся в `application.yaml`
+(`springdoc.swagger-ui.path=/docs`).

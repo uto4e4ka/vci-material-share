@@ -28,10 +28,23 @@ import org.springframework.web.client.RestTemplate;
 import org.springframework.web.server.ResponseStatusException;
 
 import com.vci_material_share.vci_material_share.common.exception.ValidationException;
+import com.vci_material_share.vci_material_share.common.response.ErrorResponse;
+import com.vci_material_share.vci_material_share.common.response.ValidationErrorResponse;
+import com.vci_material_share.vci_material_share.config.OpenApiConfig;
 import com.vci_material_share.vci_material_share.dto.UserDto;
 import com.vci_material_share.vci_material_share.dto.auth.MeResponse;
 import com.vci_material_share.vci_material_share.dto.auth.RegisterRequest;
 import com.vci_material_share.vci_material_share.service.RegistrationService;
+
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.headers.Header;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.responses.ApiResponses;
+import io.swagger.v3.oas.annotations.security.SecurityRequirement;
+import io.swagger.v3.oas.annotations.security.SecurityRequirements;
+import io.swagger.v3.oas.annotations.tags.Tag;
 
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
@@ -42,6 +55,7 @@ import lombok.extern.slf4j.Slf4j;
 @RestController
 @RequestMapping("/api/v1/auth")
 @RequiredArgsConstructor
+@Tag(name = "Авторизация", description = "Вход через Keycloak (cookie-сессия), регистрация профиля и текущий пользователь")
 public class AuthController {
     private final RegistrationService registrationService;
     private final RestTemplate restTemplate;
@@ -69,6 +83,24 @@ public class AuthController {
 
     @PostMapping("/register")
     @ResponseStatus(HttpStatus.CREATED)
+    @SecurityRequirement(name = OpenApiConfig.SECURITY_SCHEME)
+    @Operation(summary = "Зарегистрировать профиль", description = "Создаёт локальную учётную запись по JWT из "
+            + "cookie ACCESS_TOKEN. Email и Keycloak ID берутся из claims email/sub и в теле не передаются. "
+            + "Повторная регистрация, а также уже занятые email или телефон возвращают 409; отсутствие email "
+            + "в JWT — также 409. Недопустимые поля тела и неизвестные поля (fail-on-unknown-properties) — 400.")
+    @ApiResponses({
+            @ApiResponse(responseCode = "201", description = "Профиль создан", content = @Content(
+                    mediaType = "application/json", schema = @Schema(implementation = UserDto.class))),
+            @ApiResponse(responseCode = "400",
+                    description = "Ошибка валидации full_name/phone, неверный UUID в sub или неизвестное поле "
+                            + "в теле", content = @Content(mediaType = "application/json",
+                            schema = @Schema(oneOf = { ErrorResponse.class, ValidationErrorResponse.class }))),
+            @ApiResponse(responseCode = "401", description = "Нет JWT или в нём отсутствует sub", content = @Content),
+            @ApiResponse(responseCode = "409",
+                    description = "Пользователь уже зарегистрирован, email или телефон занят, либо в JWT нет email",
+                    content = @Content(mediaType = "application/json",
+                            schema = @Schema(implementation = ErrorResponse.class)))
+    })
     public UserDto register(@Valid @RequestBody RegisterRequest request, @AuthenticationPrincipal Jwt jwt) {
         if (jwt == null) {
             log.warn("Registration rejected: JWT is missing");
@@ -88,6 +120,15 @@ public class AuthController {
     }
 
     @GetMapping("/me")
+    @SecurityRequirement(name = OpenApiConfig.SECURITY_SCHEME)
+    @Operation(summary = "Текущий пользователь", description = "Возвращает email/name из JWT и локальный профиль, "
+            + "если он зарегистрирован. registered=false означает, что вход через Keycloak выполнен, но профиль "
+            + "ещё не создан (нужен POST /auth/register).")
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "Состояние текущего пользователя", content = @Content(
+                    mediaType = "application/json", schema = @Schema(implementation = MeResponse.class))),
+            @ApiResponse(responseCode = "401", description = "Нет JWT или в нём отсутствует sub", content = @Content)
+    })
     public MeResponse me(@AuthenticationPrincipal Jwt jwt) {
         if (jwt == null || jwt.getSubject() == null) {
             log.warn("Current user request rejected: JWT is missing or has no subject");
@@ -103,6 +144,14 @@ public class AuthController {
     }
 
     @PostMapping("/logout")
+    @SecurityRequirements
+    @Operation(summary = "Выйти из системы", description = "Публичный endpoint: если есть cookie REFRESH_TOKEN, "
+            + "завершает сессию в Keycloak (ошибка Keycloak не блокирует выход). В любом случае очищает cookie "
+            + "ACCESS_TOKEN и REFRESH_TOKEN. JWT не требуется.")
+    @ApiResponse(responseCode = "204", description = "Cookies очищены, сессия Keycloak завершена, если был refresh "
+            + "token", headers = {
+                    @Header(name = "Set-Cookie", description = "ACCESS_TOKEN=; Max-Age=0, REFRESH_TOKEN=; Max-Age=0")
+            })
     public ResponseEntity<Void> logout(
             @CookieValue(name = "REFRESH_TOKEN", required = false) String refreshToken,
             HttpServletResponse response) {
@@ -131,6 +180,21 @@ public class AuthController {
     }
 
     @PostMapping("/callback")
+    @SecurityRequirements
+    @Operation(summary = "Обменять authorization code на токены", description = "Публичный endpoint: обменивает "
+            + "одноразовый code Keycloak на токены и выставляет httpOnly-cookie ACCESS_TOKEN (и REFRESH_TOKEN, "
+            + "если Keycloak его вернул). Токены в теле ответа не возвращаются. code передаётся в query. "
+            + "Ошибка обмена или отсутствие access_token в ответе Keycloak — 401.")
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "Токены сохранены в cookies", headers = {
+                    @Header(name = "Set-Cookie", description = "ACCESS_TOKEN=<jwt>; HttpOnly; SameSite=Lax; "
+                            + "Max-Age из AUTH_ACCESS_MAX_AGE (по умолчанию 300); REFRESH_TOKEN=<token> — если Keycloak "
+                            + "его вернул")
+            }),
+            @ApiResponse(responseCode = "400", description = "Не передан обязательный query-параметр code"),
+            @ApiResponse(responseCode = "401",
+                    description = "Code не обменян на токены или Keycloak не вернул access_token", content = @Content)
+    })
     public ResponseEntity<Void> callback(@RequestParam("code") String code, HttpServletResponse response) {
         String tokenUri = keycloakServerUrl + "/realms/" + realm + "/protocol/openid-connect/token";
 

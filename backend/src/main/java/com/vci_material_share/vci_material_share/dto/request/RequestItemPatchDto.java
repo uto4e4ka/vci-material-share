@@ -3,6 +3,7 @@ package com.vci_material_share.vci_material_share.dto.request;
 import com.fasterxml.jackson.annotation.JsonAnySetter;
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonProperty;
+import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
@@ -21,32 +22,49 @@ import java.util.UUID;
  */
 @Data
 @NoArgsConstructor
+@Schema(description = "Строка PATCH-запроса: меняются только цена и минимальная партия; даты и любые "
+        + "другие поля отклоняются с 400")
 public class RequestItemPatchDto {
 
+    @Schema(description = "ID строки лота (RequestItemDto.id). Должен принадлежать изменяемому лоту; "
+            + "отсутствие или чужой id → 400 «Это поле изменить нельзя»",
+            example = "6f6f0d0e-4b1f-4d5a-9c7e-0a1b2c3d4e5f")
     private UUID id;
 
     @JsonProperty("price_per_unit")
+    @Schema(description = "Новая цена за единицу, больше 0", example = "1300.00", nullable = true)
     private BigDecimal pricePerUnit;
 
     @JsonProperty("min_quantity")
+    @Schema(description = "Новая минимальная партия: больше 0 и не больше остатка позиции", example = "2",
+            nullable = true)
     private BigDecimal minQuantity;
 
     @JsonProperty("deadline_at")
+    @Schema(description = "Запрещено менять после публикации: передача возвращает 400 "
+            + "«Срок и даты после публикации изменить нельзя»", nullable = true)
     private String deadlineAt;
 
     @JsonProperty("desired_date")
+    @Schema(description = "Запрещено менять после публикации: передача возвращает 400 "
+            + "«Срок и даты после публикации изменить нельзя»", nullable = true)
     private String desiredDate;
 
     @JsonProperty("desired_time")
+    @Schema(description = "Запрещено менять после публикации: передача возвращает 400 "
+            + "«Срок и даты после публикации изменить нельзя»", nullable = true)
     private String desiredTime;
 
     @JsonIgnore
+    @Schema(hidden = true)
     private Boolean deadlineAtPresent;
 
     @JsonIgnore
+    @Schema(hidden = true)
     private Boolean desiredDatePresent;
 
     @JsonIgnore
+    @Schema(hidden = true)
     private Boolean desiredTimePresent;
 
     /**
@@ -54,6 +72,7 @@ public class RequestItemPatchDto {
      * состав строк, comment и т.п. Собираются any-setter'ом Jackson.
      */
     @JsonIgnore
+    @Schema(hidden = true)
     private Map<String, Object> forbiddenFields = new LinkedHashMap<>();
 
     @JsonAnySetter
