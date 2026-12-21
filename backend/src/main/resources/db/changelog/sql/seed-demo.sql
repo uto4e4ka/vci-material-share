@@ -1,4 +1,3 @@
---changeset Ivan:seed-root-demo
 INSERT INTO users (
     id,
     keycloak_id,
@@ -16,7 +15,6 @@ INSERT INTO users (
          )
     ON CONFLICT (id) DO NOTHING;
 
---changeset Ivan:seed-root-demo
 INSERT INTO sites (
     id,
     owner_user_id,
@@ -36,7 +34,6 @@ INSERT INTO sites (
          )
     ON CONFLICT (id) DO NOTHING;
 
---changeset Ivan:seed-root-demo
 INSERT INTO warehouse_items (
     id, owner_user_id, owner_org_id, created_by, category_id, site_id,
     title, description, condition, quantity, unit,
@@ -79,7 +76,6 @@ INSERT INTO warehouse_items (
       )
     ON CONFLICT (id) DO NOTHING;
 
---changeset Ivan:seed-root-demo
 INSERT INTO warehouse_items (
     id, owner_user_id, owner_org_id, created_by, category_id, site_id,
     title, description, condition, quantity, unit,
@@ -122,7 +118,6 @@ INSERT INTO warehouse_items (
       )
     ON CONFLICT (id) DO NOTHING;
 
---changeset Ivan:seed-root-demo
 INSERT INTO requests (
     id, kind, owner_user_id, owner_org_id, created_by, status,
     deadline_at, desired_date, desired_time,
@@ -142,7 +137,6 @@ INSERT INTO requests (
          )
     ON CONFLICT (id) DO NOTHING;
 
---changeset Ivan:seed-root-demo
 INSERT INTO request_items (
     id, request_id, kind, request_status,
     warehouse_item_id, category_id, quantity, unit,
@@ -159,7 +153,6 @@ INSERT INTO request_items (
          )
     ON CONFLICT (id) DO NOTHING;
 
---changeset Ivan:seed-root-demo
 INSERT INTO requests (
     id, kind, owner_user_id, owner_org_id, created_by, status,
     deadline_at, desired_date, desired_time,
@@ -181,7 +174,6 @@ INSERT INTO requests (
          )
     ON CONFLICT (id) DO NOTHING;
 
---changeset Ivan:seed-root-demo
 INSERT INTO request_items (
     id, request_id, kind, request_status,
     warehouse_item_id, category_id, quantity, unit,
