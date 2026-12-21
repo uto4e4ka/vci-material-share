@@ -6,6 +6,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
+import com.vci_material_share.vci_material_share.common.exception.ForbiddenException;
 import com.vci_material_share.vci_material_share.domain.*;
 import com.vci_material_share.vci_material_share.domain.enum_custom.DealStatus;
 import com.vci_material_share.vci_material_share.domain.enum_custom.RequestKind;
@@ -78,8 +79,8 @@ public class WarehouseItemService {
 
     @Transactional
     public WarehouseItemResponseDto updateWarehouseItem(WarehouseItemUpdateRequestDto dto, String keycloakId,
-            String orgId,
-            String warehouseId) {
+                                                        String orgId,
+                                                        String warehouseId) {
 
         User user = userAccessValidator.requireActiveUser(keycloakId);
         userAccessValidator.requireNotAdmin(user);
@@ -106,7 +107,7 @@ public class WarehouseItemService {
             item.setSite(newSite);
         }
         if (dto.getPhotos() != null) {
-            replacePhotos(item, dto.getPhotos());
+            replacePhotos(item, dto.getPhotos(), context);
         }
 
         item.setUpdatedAt(OffsetDateTime.now());
@@ -124,8 +125,8 @@ public class WarehouseItemService {
      * <p>Файлы, которые остались в новом наборе, не трогаем; осиротевшие
      * удаляем из MinIO только после успешного коммита.</p>
      */
-    private void replacePhotos(WarehousItem item, List<WarehouseItemPhotoRequestDto> photos) {
-        validatePhoto(photos);
+    private void replacePhotos(WarehousItem item, List<WarehouseItemPhotoRequestDto> photos, SiteContextDto context) {
+        validatePhoto(photos, context);
 
         List<WarehouseItemPhoto> oldPhotos = warehouseItemPhotoRepository.findAllByItemId(item.getId());
         Set<String> keptUrls = photos.stream()
@@ -168,14 +169,14 @@ public class WarehouseItemService {
 
     @Transactional
     public WarehouseItemResponseDto createNewWarehouseItem(WarehouseItemRequestDto warehouseItemRequestDto,
-            String keycloakId, String organizationId) {
+                                                           String keycloakId, String organizationId) {
         // Проверка юзера
         User user = userAccessValidator.requireActiveUser(keycloakId);
         userAccessValidator.requireNotAdmin(user);
         var context = userAccessValidator.resolveContext(organizationId, keycloakId);
 
         // Проверка фотографий
-        validatePhoto(warehouseItemRequestDto.getPhotos());
+        validatePhoto(warehouseItemRequestDto.getPhotos(), context);
 
         // Проверка площадок
         Site site = validateSite(warehouseItemRequestDto.getSiteId(), context, user);
@@ -205,8 +206,8 @@ public class WarehouseItemService {
     }
 
     public WarehouseItemResponseDto getSingleWarehouseItem(String itemId,
-            String organizationId,
-            String keycloakId) {
+                                                           String organizationId,
+                                                           String keycloakId) {
 
         SiteContextDto context = userAccessValidator.resolveContext(organizationId, keycloakId);
         userAccessValidator.requireNotAdmin(context.getUser());
@@ -307,28 +308,42 @@ public class WarehouseItemService {
         return item;
     }
 
-    private void validatePhoto(List<WarehouseItemPhotoRequestDto> dto) {
+    private void validatePhoto(List<WarehouseItemPhotoRequestDto> dto, SiteContextDto context) {
         if (dto == null || dto.isEmpty()) {
             throw new BusinessException("Нужна хотя бы одна фотография");
         }
 
         Set<String> urls = dto.stream()
-                .map(WarehouseItemPhotoRequestDto::getUrl).collect(Collectors.toSet());
+                .map(WarehouseItemPhotoRequestDto::getUrl)
+                .collect(Collectors.toSet());
         if (urls.size() != dto.size()) {
             throw new BusinessException("URL фотографий должны быть уникальными");
         }
 
+        String expectedPrefix = context.getOrganization() != null
+                ? "products/organization/" + context.getOrganization().getId() + "/"
+                : "products/user/" + context.getUser().getId() + "/";
+
         dto.forEach(photo -> {
-            if (!warehousePhotoService.fileExists(photo.getUrl()))
+            if (!warehousePhotoService.fileExists(photo.getUrl())) {
                 throw new NotFoundException("Photo with url: " + photo.getUrl() + " not found");
+            }
+            String objectName = warehousePhotoService.resolveObjectName(photo.getUrl());
+            if (!objectName.startsWith(expectedPrefix)) {
+                log.warn("Photo '{}' does not belong to current context '{}'", photo.getUrl(), expectedPrefix);
+                throw new ForbiddenException("Фотография принадлежит другому пользователю или организации");
+            }
         });
+
         Set<Short> photoSet = dto.stream()
-                .map(WarehouseItemPhotoRequestDto::getSortOrder).collect(Collectors.toSet());
-        if (photoSet.size() != dto.stream()
-                .map(WarehouseItemPhotoRequestDto::getSortOrder).toList().size())
+                .map(WarehouseItemPhotoRequestDto::getSortOrder)
+                .collect(Collectors.toSet());
+        if (photoSet.size() != dto.size()) {
             throw new BusinessException("Значение SortOrder должны быть уникальными");
-        if (!photoSet.contains(Short.valueOf((short) 0)))
+        }
+        if (!photoSet.contains(Short.valueOf((short) 0))) {
             throw new BusinessException("SortOrder должен содержать 0");
+        }
     }
 
     private Site validateSite(String siteId, SiteContextDto context, User user) {

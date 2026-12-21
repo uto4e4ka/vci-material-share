@@ -191,7 +191,7 @@ public class WarehousePhotoService {
      * Извлекает имя объекта в бакете из публичного URL вида
      * {@code <endpoint>/<bucket>/<objectName>}.
      */
-    private String resolveObjectName(String url) {
+    public String resolveObjectName(String url) {
         String marker = "/" + bucketName + "/";
         int start = url.indexOf(marker);
         if (start < 0 || start + marker.length() >= url.length()) {
@@ -199,4 +199,5 @@ public class WarehousePhotoService {
         }
         return url.substring(start + marker.length());
     }
+
 }
