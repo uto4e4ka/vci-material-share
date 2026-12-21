@@ -130,9 +130,9 @@ public class RequestController {
 
     @PatchMapping("/{id}")
     @Operation(summary = "Изменить цену и минимальную партию строк", description = "Принимает список строк лота: "
-            + "id строки (RequestItemDto.id), price_per_unit и/или min_quantity. Менять можно только эти поля; "
-            + "id должен принадлежать лоту (иначе 400 «Позиция не принадлежит лоту»). Неактивная продажа или "
-            + "продажа со сделками возвращает 409.")
+            + "id строки (RequestItemDto.id), price_per_unit и/или min_quantity. Менять можно только эти поля: "
+            + "даты (deadline_at/desired_date/desired_time), любые другие поля, а также отсутствующий или чужой "
+            + "id отклоняются с 400. Неактивная продажа или продажа со сделками возвращает 409.")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "Продажа обновлена", content = @Content(
                     mediaType = "application/json",
