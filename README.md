@@ -14,12 +14,33 @@ docker compose up -d --build
 |---|---|
 | Приложение (фронтенд) | http://localhost:3000 |
 | API бэкенда | http://localhost:8080/api/v1 (с фронтенда — через `/api`) |
+| Swagger UI (OpenAPI) | http://localhost:8080/docs |
+| OpenAPI JSON | http://localhost:8080/v3/api-docs |
 | Keycloak, админка | http://localhost:8081/admin — `admin` / `admin`, realm `material-share` |
 | Postgres | `localhost:5432`, база `app`, `postgres` / `postgres` |
 | MinIO, консоль | http://localhost:9001 — `minioadmin` / `minioadmin123` |
 | MinIO, S3 API | http://localhost:9000, бакет `product-images` (публичное чтение) |
 
 Регистрация нового пользователя — кнопка «Зарегистрироваться» на стартовой странице.
+
+### Документация API (Swagger/OpenAPI)
+
+- **Swagger UI:** http://localhost:8080/docs (на стенде — `<адрес стенда>/docs`)
+- **OpenAPI JSON:** http://localhost:8080/v3/api-docs (на стенде — `<адрес стенда>/v3/api-docs`)
+
+Спецификация покрывает все эндпоинты бэкенда: метод и путь, тело/параметры, ответы успеха и ошибок,
+права и требования к входу.
+
+Авторизация в Swagger UI — через cookies стенда: сначала войдите в приложение на том же домене
+(или выполните вход через Keycloak), затем откройте Swagger UI. Защищённые операции читают JWT из
+httpOnly-cookie `ACCESS_TOKEN`; без входа они возвращают `401`. Вручную вводить токен в Swagger UI
+не нужно.
+
+Организационный контекст задаётся необязательным заголовком `X-Organization-Id`; без него операции
+выполняются в личном контексте пользователя. Администратор на продуктовых операциях получает `403`,
+чужой или несуществующий объект — `404`. Формат прикладных ошибок:
+`{"error":"КОД","message":"..."}`; ошибки Bean Validation:
+`{"error":"VALIDATION_ERROR","fields":{...}}`.
 
 ### MinIO
 
