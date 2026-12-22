@@ -3,6 +3,7 @@ package com.vci_material_share.vci_material_share.controller;
 import com.vci_material_share.vci_material_share.common.response.ErrorResponse;
 import com.vci_material_share.vci_material_share.common.response.ValidationErrorResponse;
 import com.vci_material_share.vci_material_share.config.OpenApiConfig;
+import com.vci_material_share.vci_material_share.dto.categories.CategoryDto;
 import com.vci_material_share.vci_material_share.dto.categories.CategoryLeavesDto;
 import com.vci_material_share.vci_material_share.secure.UserAccessValidator;
 import com.vci_material_share.vci_material_share.service.CategoryService;
@@ -31,25 +32,30 @@ import java.util.List;
 @RequiredArgsConstructor
 @RequestMapping("api/v1/categories")
 @Tag(name = "Категории", description = "Справочник листовых категорий материалов")
-@SecurityRequirement(name = OpenApiConfig.SECURITY_SCHEME)
-@ApiResponses({
-        @ApiResponse(responseCode = "400", description = "Неверный UUID организации в X-Organization-Id",
-                content = @Content(mediaType = "application/json",
-                        schema = @Schema(oneOf = { ErrorResponse.class, ValidationErrorResponse.class }))),
-        @ApiResponse(responseCode = "401", description = "Нет входа: отсутствует или невалиден JWT "
-                + "(cookie ACCESS_TOKEN), либо его не удалось обновить по REFRESH_TOKEN. Операция не выполняется.", content = @Content),
-        @ApiResponse(responseCode = "403", description = "Доступ запрещён: администратор, пользователь или "
-                + "организация заблокированы, либо нет членства в организации из X-Organization-Id.",
-                content = @Content(mediaType = "application/json",
-                        schema = @Schema(implementation = ErrorResponse.class)))
-})
 public class CategoryController {
 
     public static final String ORGANIZATION_CONTEXT_HEADER = "X-Organization-Id";
     private final CategoryService categoryService;
     private final UserAccessValidator userAccessValidator;
 
+    @GetMapping
+    public List<CategoryDto> getCategories() {
+        return categoryService.getCategories();
+    }
+
     @GetMapping("/leaves")
+    @SecurityRequirement(name = OpenApiConfig.SECURITY_SCHEME)
+    @ApiResponses({
+            @ApiResponse(responseCode = "400", description = "Неверный UUID организации в X-Organization-Id",
+                    content = @Content(mediaType = "application/json",
+                            schema = @Schema(oneOf = { ErrorResponse.class, ValidationErrorResponse.class }))),
+            @ApiResponse(responseCode = "401", description = "Нет входа: отсутствует или невалиден JWT "
+                    + "(cookie ACCESS_TOKEN), либо его не удалось обновить по REFRESH_TOKEN. Операция не выполняется.", content = @Content),
+            @ApiResponse(responseCode = "403", description = "Доступ запрещён: администратор, пользователь или "
+                    + "организация заблокированы, либо нет членства в организации из X-Organization-Id.",
+                    content = @Content(mediaType = "application/json",
+                            schema = @Schema(implementation = ErrorResponse.class)))
+    })
     @Operation(summary = "Листовые категории", description = "Возвращает категории без потомков, отсортированные "
             + "по названию. Используются для выбора категории позиции склада. Администратор получает 403.")
     @ApiResponse(responseCode = "200", description = "Список листовых категорий", content = @Content(
