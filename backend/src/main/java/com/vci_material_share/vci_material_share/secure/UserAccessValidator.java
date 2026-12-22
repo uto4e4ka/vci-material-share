@@ -36,6 +36,42 @@ public class UserAccessValidator {
     private final OrganizationRepository organizationRepository;
     private final OrganizationMemberRepository organizationMemberRepository;
 
+    public OwnerContext context(Jwt jwt, String organizationId) {
+        var context = resolveContext(organizationId, requireKeycloakId(jwt));
+        return new OwnerContext(context.getUser().getId(),
+                context.getOrganization() == null ? null : context.getOrganization().getId(),
+                context.getUser().isAdmin());
+    }
+
+    public OwnerContext publicContext(Jwt jwt, String organizationId) {
+        if (jwt == null) return null;
+        try {
+            return context(jwt, organizationId);
+        } catch (NotFoundException ex) {
+            // Сессия Keycloak уже есть, локальный профиль ещё не создан.
+            return null;
+        }
+    }
+
+    public OwnerContext writableContext(Jwt jwt, String organizationId) {
+        var context = context(jwt, organizationId);
+        // Блокировка пользователя и выход из организации не должны опередить запись заказа.
+        if (context.admin() || userRepository.lockActive(context.actorId()).isEmpty()
+                || (context.orgId() != null && organizationMemberRepository
+                        .lockActiveMembership(context.orgId(), context.actorId()).isEmpty())) {
+            throw new ForbiddenException(NO_ACCESS_MESSAGE);
+        }
+        return context;
+    }
+
+    public User requireAdmin(Jwt jwt) {
+        User user = requireActiveUser(requireKeycloakId(jwt));
+        if (!user.isAdmin()) {
+            throw new ForbiddenException(NO_ACCESS_MESSAGE);
+        }
+        return user;
+    }
+
     public String requireKeycloakId(Jwt jwt) {
         if (jwt == null) {
             log.warn("Access rejected: JWT is missing");

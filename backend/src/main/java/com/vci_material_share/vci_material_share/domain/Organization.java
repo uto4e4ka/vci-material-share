@@ -28,13 +28,13 @@ public class Organization {
     @Column(name = "name", nullable = false)
     private String name;
 
-    @Column(name = "inn", nullable = false)
+    @Column(name = "inn")
     private String inn;
 
-    @Column(name = "legal_address", nullable = false)
+    @Column(name = "legal_address")
     private String legalAddress;
 
-    @Column(name = "phone", nullable = false)
+    @Column(name = "phone")
     private String phone;
 
     @Column(name = "blocked_at")

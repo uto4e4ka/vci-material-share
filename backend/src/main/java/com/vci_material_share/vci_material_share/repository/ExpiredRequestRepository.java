@@ -15,6 +15,13 @@ public class ExpiredRequestRepository {
         this.jdbcTemplate = jdbcTemplate;
     }
 
+    public List<UUID> expireOverduePurchases() {
+        return jdbcTemplate.query("""
+                UPDATE requests SET status='expired', updated_at=now()
+                WHERE kind='buy' AND status='active' AND deadline_at<=now() RETURNING id
+                """, (rs, row) -> rs.getObject("id", UUID.class));
+    }
+
     /**
      * Переводит просроченные sell-заявки active -> expired.
      * Каскад request_items.request_status выполняется БД через FK ON UPDATE CASCADE.

@@ -16,6 +16,9 @@ import org.springframework.stereotype.Repository;
 
 @Repository
 public interface WarehouseItemRepository extends JpaRepository<WarehousItem, UUID> {
+    @Query(value = "SELECT id FROM warehouse_items WHERE id=:id FOR UPDATE", nativeQuery = true)
+    UUID lockForChange(UUID id);
+
     long countBySiteIdAndDeletedAtIsNull(UUID siteId);
 
     List<DealStatus> ACTIVE_DEAL_STATUSES =

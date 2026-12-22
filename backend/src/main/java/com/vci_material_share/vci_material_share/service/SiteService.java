@@ -177,6 +177,7 @@ public class SiteService {
     }
 
     private Site findSiteInContext(String siteId, SiteContextDto context) {
+        siteRepository.lockForChange(UuidUtils.parseUuid(siteId, "siteId"));
         Site site = findSite(siteId);
         if (!isSiteInContext(site, context)) {
             throw siteNotFound(siteId);

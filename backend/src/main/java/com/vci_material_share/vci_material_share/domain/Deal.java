@@ -86,6 +86,9 @@ public class Deal {
     @Column(name = "completed_at")
     private OffsetDateTime completedAt;
 
+    @Column(name = "cancelled_at")
+    private OffsetDateTime cancelledAt;
+
     @Generated(event = EventType.INSERT)
     @Column(name = "created_at", nullable = false, insertable = false, updatable = false)
     private OffsetDateTime createdAt;

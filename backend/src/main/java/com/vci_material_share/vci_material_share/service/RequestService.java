@@ -414,6 +414,7 @@ public class RequestService {
         SiteContextDto context = userAccessValidator.resolveContext(organizationId, keycloakId);
         userAccessValidator.requireNotAdmin(context.getUser());
 
+        requestRepository.lockForChange(UuidUtils.parseUuid(requestId, "requestId"));
         Request request = findRequestSaleInContext(requestId, context);
         boolean removal = isRemoval(request);
 
@@ -497,6 +498,7 @@ public class RequestService {
         SiteContextDto context = userAccessValidator.resolveContext(organizationId, keycloakId);
         userAccessValidator.requireNotAdmin(context.getUser());
 
+        requestRepository.lockForChange(UuidUtils.parseUuid(requestId, "requestId"));
         Request request = findRequestSaleInContext(requestId, context);
         boolean removal = isRemoval(request);
 

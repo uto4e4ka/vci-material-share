@@ -65,6 +65,9 @@ public class Request {
     @Column(name = "status", nullable = false)
     private RequestStatus status;
 
+    @Column(name = "blocked_reason")
+    private String blockedReason;
+
     @Column(name = "deadline_at")
     private OffsetDateTime deadlineAt;
 
