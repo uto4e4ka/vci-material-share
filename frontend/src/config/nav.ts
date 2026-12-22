@@ -47,12 +47,14 @@ export function getActiveNavId(pathname: string): NavItemId | null {
   if (pathname.startsWith('/purchases')) return 'purchases';
   if (pathname.startsWith('/admin')) return 'admin';
   if (pathname.startsWith('/map')) return 'map';
-  if (pathname.startsWith('/deals/')) return 'sales';
+  if (pathname.startsWith('/deals/')) return 'purchases';
   if (pathname === '/') return 'home';
   return null;
 }
 
 export function getPageTitle(pathname: string): string {
+  if (pathname.startsWith('/deals/')) return 'Сделка';
+  if (pathname === '/purchases/new') return 'Создание покупки';
   const id = getActiveNavId(pathname);
   const titles: Record<NavItemId, string> = {
     home: 'Главная',

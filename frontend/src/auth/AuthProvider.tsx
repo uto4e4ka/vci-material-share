@@ -28,6 +28,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     return next.status;
   }, []);
 
+  const expireSession = useCallback(() => setState({ status: 'anonymous', me: null }), []);
+
   const logout = useCallback(async () => {
     try {
       await apiFetch<void>('/auth/logout', { method: 'POST' });
@@ -48,8 +50,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   }, []);
 
   const value = useMemo(
-    () => ({ status: state.status, me: state.me, refresh, logout }),
-    [state, refresh, logout],
+    () => ({ status: state.status, me: state.me, refresh, logout, expireSession }),
+    [state, refresh, logout, expireSession],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

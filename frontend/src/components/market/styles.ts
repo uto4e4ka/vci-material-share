@@ -1,0 +1,13 @@
+export const page = 'min-h-full bg-[#F2F2F7] p-4 md:p-6 text-sm text-gray-900';
+export const stack = 'mx-auto grid max-w-[1500px] gap-5';
+export const panel = 'min-w-0 rounded-2xl border border-gray-200 bg-white p-4 md:p-5';
+export const row = 'flex flex-wrap items-center justify-between gap-3';
+export const title = 'text-xl font-bold tracking-tight text-gray-900';
+export const muted = 'text-sm text-gray-500';
+export const link = 'font-semibold text-green-700 hover:underline';
+export const input = 'mt-1 block w-full min-w-0 min-h-11 rounded-xl border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 outline-none focus:border-green-600 focus:ring-2 focus:ring-green-100 disabled:bg-gray-50';
+const button = 'inline-flex min-h-11 items-center justify-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-50';
+export const primary = button + ' bg-[#16A34A] text-white hover:bg-green-700';
+export const secondary = button + ' border border-gray-200 bg-white text-gray-900 hover:bg-gray-50';
+export const danger = button + ' border border-red-200 bg-white text-red-700 hover:bg-red-50';
+export const selected = 'border-green-600 bg-green-50 ring-1 ring-green-600';

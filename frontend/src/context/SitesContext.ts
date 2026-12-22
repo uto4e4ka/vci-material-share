@@ -1,6 +1,6 @@
 import { createContext, useContext } from 'react';
 
-export interface OrganizationOption { id: string; name: string }
+export interface OrganizationOption { id: string; name: string; inn?: string; is_creator?: boolean; members_count?: number; blocked_at?: string | null }
 
 export interface SitesContextValue {
   organizationId: string | null;

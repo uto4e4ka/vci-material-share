@@ -11,16 +11,15 @@ import {
 } from 'react-router-dom';
 import { NavigationMenu } from './components/NavigationMenu';
 import { TopBar } from './components/home/TopBar';
-import { PagePlaceholder } from './components/PagePlaceholder';
+import { ProfilePage } from './pages/ProfilePage';
+import { PurchasesPage } from './pages/PurchasesPage';
+import { DealDetailPage } from './pages/DealDetailPage';
+import { OrganizationsPage } from './pages/OrganizationsPage';
 import { HomePage } from './pages/HomePage';
 import { WarehousePage } from './pages/WarehousePage';
 import { WarehouseFormPage } from './pages/WarehouseFormPage';
-import { WarehouseItemPage } from './pages/WarehouseItemPage';
 import { SitesPage } from './pages/SitesPage';
-import { SiteFormPage } from './pages/SiteFormPage';
-import { SiteEditPage } from './pages/SiteEditPage';
 import { SalesPage } from './pages/SalesPage';
-import { SalesNewPage } from './pages/SalesNewPage';
 import { SaleEditPage } from './pages/SaleEditPage';
 import { WelcomePage } from './pages/WelcomePage';
 import { CallbackPage } from './pages/CallbackPage';
@@ -33,19 +32,6 @@ import { getPageTitle } from './config/nav';
 import { useMediaQuery } from './hooks/useMediaQuery';
 import { REMOVAL_PUBLISHED } from './sales/lotDraft';
 
-const MapPage = () => (
-  <PagePlaceholder
-    title="Карта"
-    description="Раздел в разработке — предложения появятся после подключения API продаж."
-  />
-);
-
-// Заглушки для функционала
-const PlanningPage = () => <div className="p-8"><h1 className="text-2xl font-bold">Планирование</h1></div>;
-const DirectoryPage = () => <div className="p-8"><h1 className="text-2xl font-bold">Справочник</h1></div>;
-const OrganizationsPage = () => <div className="p-8"><h1 className="text-2xl font-bold">Организации</h1></div>;
-const MyLotsPage = () => <div className="p-8"><h1 className="text-2xl font-bold">Мои лоты</h1></div>;
-const BookingsPage = () => <div className="p-8"><h1 className="text-2xl font-bold">Бронирования</h1></div>;
 const NotFoundPage = () => (
   <div className="p-8">
     <h1 className="text-2xl font-bold text-red-600">404 — Страница не найдена</h1>
@@ -53,10 +39,7 @@ const NotFoundPage = () => (
   </div>
 );
 
-const StubPage = ({ title }: { title: string }) => <PagePlaceholder title={title} />;
-
-
-// Оболочка закрытой части приложения: боковое меню + страница
+// Оболочка приложения: боковое меню + страница
 const AppLayout = () => {
   const { status, me } = useAuth();
   const isDesktop = useMediaQuery('(min-width: 768px)');
@@ -130,6 +113,9 @@ const AppLayout = () => {
   );
   if (status === 'loading') return <FullScreenSpinner />;
   if (status === 'onboarding') return <Navigate to="/onboarding" replace />;
+  if (me?.user?.blocked_at && location.pathname !== '/profile' && !location.pathname.startsWith('/warehouse')) {
+    return <Navigate to="/profile" replace />;
+  }
   if (location.pathname.startsWith('/warehouse') && me?.user?.blocked_at) {
     return <SitesContextProvider><Outlet /></SitesContextProvider>;
   }
@@ -163,31 +149,31 @@ const router = createBrowserRouter(
           <Route path="/callback" element={<CallbackPage />} />
           <Route path="/onboarding" element={<OnboardingPage />} />
 
-          <Route element={<AppLayout />}>
+          <Route element={<AppLayout />} hydrateFallbackElement={<FullScreenSpinner />}>
             <Route path="/" element={<HomePage />} />
-            <Route path="/map" element={<MapPage />} />
+            <Route path="/map" lazy={async () => ({ Component: (await import('./pages/MapPage')).MapPage })} />
             <Route path="/404" element={<NotFoundPage />} />
             <Route path="/sites" element={<SitesPage />} />
             <Route path="/warehouse" element={<WarehousePage />} />
             <Route path="/warehouse/new" element={<WarehouseFormPage />} />
-            <Route path="/warehouse/:id" element={<WarehouseItemPage />} />
+            <Route path="/warehouse/:id" lazy={async () => ({ Component: (await import('./pages/WarehouseItemPage')).WarehouseItemPage })} />
             <Route path="/sales" element={<SalesRoute />} />
             <Route path="/sales/:id" element={<SaleEditPage />} />
             <Route element={<RequireAuth><Outlet /></RequireAuth>}>
-              <Route path="/profile" element={<StubPage title="Профиль" />} />
+              <Route path="/profile" element={<ProfilePage />} />
 
-              <Route path="/sites/new" element={<SiteFormPage />} />
-              <Route path="/sites/:id" element={<SiteEditPage />} />
-              <Route path="/sales/new" element={<SalesNewPage />} />
-              <Route path="/purchases" element={<StubPage title="Покупки" />} />
-              <Route path="/purchases/new" element={<StubPage title="Создание покупки" />} />
-              <Route path="/deals/:id" element={<StubPage title="Сделка" />} />
-              <Route path="/admin/*" element={<StubPage title="Администрирование" />} />
-              <Route path="/planning" element={<PlanningPage />} />
-              <Route path="/directory" element={<DirectoryPage />} />
+              <Route path="/sites/new" lazy={async () => ({ Component: (await import('./pages/SiteFormPage')).SiteFormPage })} />
+              <Route path="/sites/:id" lazy={async () => ({ Component: (await import('./pages/SiteEditPage')).SiteEditPage })} />
+              <Route path="/sales/new" lazy={async () => ({ Component: (await import('./pages/SalesNewPage')).SalesNewPage })} />
+              <Route path="/purchases" element={<PurchasesPage />} />
+              <Route path="/purchases/new" lazy={async () => ({ Component: (await import('./pages/PurchaseNewPage')).PurchaseNewPage })} />
+              <Route path="/deals/:id" element={<DealDetailPage />} />
+              <Route path="/admin/*" lazy={async () => ({ Component: (await import('./pages/AdminPage')).AdminPage })} />
+              <Route path="/planning" element={<Navigate to="/purchases" replace />} />
+              <Route path="/directory" element={<Navigate to="/map" replace />} />
               <Route path="/organizations" element={<OrganizationsPage />} />
-              <Route path="/my-lots" element={<MyLotsPage />} />
-              <Route path="/bookings" element={<BookingsPage />} />
+              <Route path="/my-lots" element={<Navigate to="/sales" replace />} />
+              <Route path="/bookings" element={<Navigate to="/purchases" replace />} />
             </Route>
           </Route>
 
