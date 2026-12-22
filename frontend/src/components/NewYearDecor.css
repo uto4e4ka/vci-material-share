@@ -1,46 +1,98 @@
-.new-year-garland {
-  background: linear-gradient(to bottom, rgb(22 163 74 / 16%) 1px, transparent 1px);
-}
-
-.new-year-garland span {
-  position: absolute;
-  top: 2px;
-  width: 4px;
-  height: 5px;
-  border-radius: 50%;
-  background: #eab768;
-  box-shadow: 0 0 5px 1px rgb(234 183 104 / 42%);
-  opacity: 0.75;
-  animation: new-year-twinkle 4s ease-in-out infinite alternate;
-}
-
-.new-year-garland span:nth-child(3n) {
-  top: 4px;
-  background: #e5a487;
-}
-
-.new-year-snow span {
+.new-year-hat {
   position: absolute;
   top: -8px;
-  aspect-ratio: 1;
-  border-radius: 50%;
-  background: #fff;
-  box-shadow: 0 0 0 1px rgb(100 116 139 / 20%);
-  opacity: 0.45;
-  animation: new-year-fall linear infinite;
+  left: -2px;
+  width: 31px;
+  transform: rotate(-17deg);
+  pointer-events: none;
+  filter: drop-shadow(0 1px 1px rgb(15 23 42 / 30%));
+}
+
+.new-year-garland {
+  display: flex;
+  height: 24px;
+}
+
+.new-year-garland-section {
+  position: relative;
+  flex: 1;
+}
+
+.new-year-garland-section > svg {
+  display: block;
+  width: 100%;
+  height: 16px;
+  fill: none;
+  stroke: #24352f;
+  stroke-width: 1.25;
+}
+
+.new-year-bulb {
+  position: absolute;
+  width: 5px;
+  height: 7px;
+  border-radius: 45% 45% 55% 55%;
+  background: radial-gradient(ellipse at 34% 25%, #fff8df, transparent 56%), var(--bulb-color);
+  box-shadow: 0 0 7px 1px var(--bulb-color), 0 0 10px rgb(251 191 36 / 40%);
+  transform: translate(-50%, 2px);
+  animation: new-year-twinkle 5s ease-in-out infinite;
+}
+
+.new-year-bulb::before {
+  content: '';
+  position: absolute;
+  inset: -2px 0 auto;
+  height: 3px;
+  border-radius: 1px;
+  background: #24352f;
+}
+
+.new-year-snow svg {
+  position: absolute;
+  top: -22px;
+  height: auto;
+  color: #fff;
+  filter: drop-shadow(0 0 1px rgb(51 85 107 / 60%));
+  animation: new-year-fall linear infinite, new-year-sway ease-in-out infinite;
+}
+
+.new-year-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 9px;
+  border: 1px solid transparent;
+  border-radius: 9999px;
+  background: linear-gradient(110deg, #ecfdf5, #fffbeb) padding-box,
+    linear-gradient(110deg, #6ee7b7, #eabf56) border-box;
+  color: #065f46;
+  font-size: 0.75rem;
+  font-weight: 600;
 }
 
 @keyframes new-year-twinkle {
-  from { opacity: 0.5; }
-  to { opacity: 0.95; }
+  0%, 100% { opacity: 0.95; }
+  50% { opacity: 0.52; }
 }
 
 @keyframes new-year-fall {
-  to { transform: translate(var(--snow-drift), calc(100dvh + 16px)); }
+  to { translate: 0 calc(100dvh + 44px); }
+}
+
+@keyframes new-year-sway {
+  0%, 50%, 100% { transform: translateX(0); }
+  25% { transform: translateX(var(--snow-drift)); }
+  75% { transform: translateX(calc(-1 * var(--snow-drift))); }
+}
+
+@media (max-width: 639px) {
+  .new-year-garland-section:nth-child(n + 5) {
+    display: none;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .new-year-garland span {
+  .new-year-bulb {
     animation: none;
   }
 

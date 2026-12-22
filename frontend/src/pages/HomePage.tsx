@@ -5,6 +5,7 @@ import { useAuth } from '../auth/AuthContext';
 import { saveReturnPath } from '../auth/returnPath';
 import { firstName } from '../auth/userName';
 import { Icon, Pill, SectionTitle } from '../components/home/ui';
+import { Snowflake } from '../components/NewYearDecor';
 import { DealStatus } from '../components/market/DealStatus';
 import { Empty, Feedback } from '../components/market/Feedback';
 import { OfferSummary } from '../components/market/OfferSummary';
@@ -113,7 +114,12 @@ function RecentDeals() {
 export function HomePage() {
   const { status, me } = useAuth();
   const newYearEnabled = useOutletContext<boolean | undefined>() ?? true;
-  const newYearBadge = newYearEnabled && <Pill tone="green">С наступающим Новым годом!</Pill>;
+  const newYearBadge = newYearEnabled && (
+    <span className="new-year-badge">
+      <Snowflake className="w-5 h-5 text-green-600" />
+      С наступающим Новым годом!
+    </span>
+  );
   const { hash } = useLocation();
   useEffect(() => {
     if (hash === '#tasks') document.getElementById('tasks')?.scrollIntoView();

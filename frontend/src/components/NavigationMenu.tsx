@@ -10,9 +10,11 @@ import {
 } from '../config/nav';
 import { useMediaQuery } from '../hooks/useMediaQuery';
 import { ContextSwitcher } from './ContextSwitcher';
+import { SantaHat } from './NewYearDecor';
 import logoIcon from '../assets/logo_main.png';
 
 interface NavigationMenuProps {
+  newYearEnabled: boolean;
   mobileOpen: boolean;
   onMobileClose: () => void;
 }
@@ -110,6 +112,7 @@ function NavItemLink({
 }
 
 export const NavigationMenu: React.FC<NavigationMenuProps> = ({
+  newYearEnabled,
   mobileOpen,
   onMobileClose,
 }) => {
@@ -175,6 +178,13 @@ export const NavigationMenu: React.FC<NavigationMenuProps> = ({
     </nav>
   );
 
+  const logo = (
+    <span className="relative block size-10 shrink-0">
+      <img src={logoIcon} alt="" className="size-full object-contain" />
+      {newYearEnabled && <SantaHat />}
+    </span>
+  );
+
   if (!isDesktop) {
     if (!mobileOpen) return null;
 
@@ -199,7 +209,7 @@ export const NavigationMenu: React.FC<NavigationMenuProps> = ({
           }}
         >
           <div className="h-14 flex items-center gap-2 px-4">
-            <img src={logoIcon} alt="" className="w-10 h-10 object-contain" />
+            {logo}
             <span className="font-semibold text-lg text-gray-900">MaterialShare</span>
           </div>
           {role === 'user' && (
@@ -238,7 +248,7 @@ export const NavigationMenu: React.FC<NavigationMenuProps> = ({
         aria-label="MaterialShare"
       >
         <div className={`flex items-center justify-center shrink-0 transition-all duration-200 ${expanded ? 'w-12 ml-3' : 'w-12'}`}>
-          <img src={logoIcon} alt="" className="w-10 h-10 object-contain" />
+          {logo}
         </div>
         
         <span
