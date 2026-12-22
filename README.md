@@ -4,6 +4,9 @@
 
 Нужен только Docker (Docker Desktop на Windows и macOS). Из корня репозитория:
 
+Откопировать .env.example: 
+```cp .env.example .env```
+
 ```bash
 docker compose up -d --build
 ```
