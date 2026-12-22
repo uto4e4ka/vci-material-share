@@ -1,5 +1,5 @@
 import { useCallback, useEffect } from 'react';
-import { Link, useLocation } from 'react-router-dom';
+import { Link, useLocation, useOutletContext } from 'react-router-dom';
 import { salesForContext } from '../api/salesList';
 import { useAuth } from '../auth/AuthContext';
 import { saveReturnPath } from '../auth/returnPath';
@@ -112,6 +112,8 @@ function RecentDeals() {
 
 export function HomePage() {
   const { status, me } = useAuth();
+  const newYearEnabled = useOutletContext<boolean | undefined>() ?? true;
+  const newYearBadge = newYearEnabled && <Pill tone="green">С наступающим Новым годом!</Pill>;
   const { hash } = useLocation();
   useEffect(() => {
     if (hash === '#tasks') document.getElementById('tasks')?.scrollIntoView();
@@ -121,14 +123,14 @@ export function HomePage() {
   const admin = me?.user?.is_admin === true;
   return <div className={page}><div className={stack}>
     {guest ? <section className={panel + ' flex flex-wrap items-center justify-between gap-6 md:p-8'}>
-      <div><h1 className="text-2xl font-bold md:text-3xl">Остатки стройматериалов рядом</h1>
+      <div><div className="flex flex-wrap items-center gap-x-3 gap-y-2"><h1 className="text-2xl font-bold md:text-3xl">Остатки стройматериалов рядом</h1>{newYearBadge}</div>
         <p className="mt-2 text-gray-600">Найдите материал на карте. Войдите, чтобы оформить заказ или выставить остатки на продажу.</p></div>
       <div className="flex flex-wrap gap-2">
         <Link to="/welcome" onClick={() => saveReturnPath('/')} className={secondary}>Войти</Link>
         <Link to="/map" className={primary}><Icon name="pin" />Открыть карту</Link>
       </div>
     </section> : <div className={row}>
-      <h1 className="text-2xl font-bold md:text-[28px]">Добрый день{name ? ', ' + name : ''}</h1>
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2"><h1 className="text-2xl font-bold md:text-[28px]">Добрый день{name ? ', ' + name : ''}</h1>{newYearBadge}</div>
       {admin ? <Link className={primary} to="/admin">Администрирование</Link> : <div className="flex flex-wrap gap-2">
         <Link className={primary} to="/warehouse/new"><Icon name="plus" />Добавить позицию</Link>
         <Link className={secondary} to="/sales/new">Создать продажу</Link>

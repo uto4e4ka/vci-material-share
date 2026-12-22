@@ -10,7 +10,13 @@ import { Icon } from './ui';
 
 type TopBarMode = 'desktop' | 'mobile';
 
-export const TopBar: React.FC<{ mode?: TopBarMode }> = ({ mode = 'desktop' }) => {
+interface TopBarProps {
+  mode?: TopBarMode;
+  newYearEnabled: boolean;
+  onToggleNewYear: () => void;
+}
+
+export const TopBar: React.FC<TopBarProps> = ({ mode = 'desktop', newYearEnabled, onToggleNewYear }) => {
   const { status, me, logout } = useAuth();
   const location = useLocation();
   const navigate = useNavigate();
@@ -115,12 +121,26 @@ export const TopBar: React.FC<{ mode?: TopBarMode }> = ({ mode = 'desktop' }) =>
     </div>
   );
 
+  const newYearToggle = (
+    <button
+      type="button"
+      aria-label="Новогоднее оформление"
+      aria-pressed={newYearEnabled}
+      title="Новогоднее оформление"
+      onClick={onToggleNewYear}
+      className="grid size-9 shrink-0 place-items-center rounded-xl text-sm hover:bg-gray-50 focus-visible:outline-2 focus-visible:outline-green-600 aria-pressed:bg-green-50 md:size-10"
+    >
+      <span aria-hidden="true" className={newYearEnabled ? '' : 'grayscale'}>❄️</span>
+    </button>
+  );
+
   if (mode === 'mobile') {
     return (
       <div className="flex items-center gap-1">
         <Link to="/map" className="p-2 rounded-xl text-gray-700 hover:bg-gray-50" aria-label="Поиск">
           <Icon name="search" className="w-5 h-5" />
         </Link>
+        {newYearToggle}
         {isGuest ? guestActions : (
           <>
             {bell}
@@ -148,6 +168,7 @@ export const TopBar: React.FC<{ mode?: TopBarMode }> = ({ mode = 'desktop' }) =>
           className="w-full bg-transparent outline-none text-gray-900 placeholder:text-gray-500"
         />
       </form>
+      {newYearToggle}
       {isGuest ? (
         guestActions
       ) : (

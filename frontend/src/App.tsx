@@ -10,6 +10,7 @@ import {
   useNavigate,
 } from 'react-router-dom';
 import { NavigationMenu } from './components/NavigationMenu';
+import { NewYearDecor } from './components/NewYearDecor';
 import { TopBar } from './components/home/TopBar';
 import { ProfilePage } from './pages/ProfilePage';
 import { PurchasesPage } from './pages/PurchasesPage';
@@ -45,6 +46,8 @@ const AppLayout = () => {
   const isDesktop = useMediaQuery('(min-width: 768px)');
   const location = useLocation();
   const [menuPath, setMenuPath] = useState<string | null>(null);
+  const [newYearEnabled, setNewYearEnabled] = useState(true);
+  const toggleNewYear = () => setNewYearEnabled((enabled) => !enabled);
   const mobileOpen = !isDesktop && menuPath === location.pathname;
 
   useEffect(() => {
@@ -65,6 +68,7 @@ const AppLayout = () => {
 
   const layout = (
     <div className="h-dvh min-h-0 flex flex-col">
+      {newYearEnabled && <NewYearDecor />}
       <NavigationMenu mobileOpen={mobileOpen} onMobileClose={() => setMenuPath(null)} />
       {!isDesktop && (
         <header className="shrink-0 z-[60] h-14 bg-white border-b border-gray-200 px-2 flex items-center gap-1">
@@ -96,17 +100,17 @@ const AppLayout = () => {
           <h1 className="flex-1 text-center font-medium text-gray-900 truncate">
             {getPageTitle(location.pathname)}
           </h1>
-          <TopBar mode="mobile" />
+          <TopBar mode="mobile" newYearEnabled={newYearEnabled} onToggleNewYear={toggleNewYear} />
         </header>
       )}
       <main className={`flex-1 min-h-0 flex flex-col ${isDesktop ? 'pl-[88px]' : ''}`}>
         {isDesktop && (
           <div className="shrink-0 z-20">
-            <TopBar />
+            <TopBar newYearEnabled={newYearEnabled} onToggleNewYear={toggleNewYear} />
           </div>
         )}
         <div className="flex-1 min-h-0 overflow-auto">
-          <Outlet />
+          <Outlet context={newYearEnabled} />
         </div>
       </main>
     </div>
