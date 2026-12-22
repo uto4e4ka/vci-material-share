@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { Circle, CircleMarker, MapContainer, Marker, TileLayer, useMapEvents } from 'react-leaflet';
+import { AttributionControl, Circle, CircleMarker, MapContainer, Marker, TileLayer, useMapEvents } from 'react-leaflet';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import { money } from '../market/format';
@@ -36,7 +36,8 @@ export function Map(props: MapProps) {
     const key = offer.lat + ',' + offer.lon;
     (groups[key] ??= []).push(offer);
   }
-  return <MapContainer center={position} zoom={11} className="isolate z-0 h-full w-full">
+  return <MapContainer center={position} zoom={11} attributionControl={false} className="isolate z-0 h-full w-full">
+    <AttributionControl prefix={false} />
     <TileLayer attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
       url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" />
     <View {...props} />
