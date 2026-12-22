@@ -69,7 +69,7 @@ const AppLayout = () => {
   const layout = (
     <div className="h-dvh min-h-0 flex flex-col">
       {newYearEnabled && <NewYearDecor />}
-      <NavigationMenu mobileOpen={mobileOpen} onMobileClose={() => setMenuPath(null)} />
+      <NavigationMenu newYearEnabled={newYearEnabled} mobileOpen={mobileOpen} onMobileClose={() => setMenuPath(null)} />
       {!isDesktop && (
         <header className="shrink-0 z-[60] h-14 bg-white border-b border-gray-200 px-2 flex items-center gap-1">
           <button

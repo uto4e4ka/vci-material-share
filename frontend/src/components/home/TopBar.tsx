@@ -6,6 +6,7 @@ import { saveReturnPath } from '../../auth/returnPath';
 import { initials, shortName } from '../../auth/userName';
 import { getPageTitle } from '../../config/nav';
 import { ContextSwitcher } from '../ContextSwitcher';
+import { Snowflake } from '../NewYearDecor';
 import { Icon } from './ui';
 
 type TopBarMode = 'desktop' | 'mobile';
@@ -130,7 +131,7 @@ export const TopBar: React.FC<TopBarProps> = ({ mode = 'desktop', newYearEnabled
       onClick={onToggleNewYear}
       className="grid size-9 shrink-0 place-items-center rounded-xl text-sm hover:bg-gray-50 focus-visible:outline-2 focus-visible:outline-green-600 aria-pressed:bg-green-50 md:size-10"
     >
-      <span aria-hidden="true" className={newYearEnabled ? '' : 'grayscale'}>❄️</span>
+      <Snowflake className={`w-5 h-5 ${newYearEnabled ? 'text-green-600' : 'text-gray-400'}`} />
     </button>
   );
 
