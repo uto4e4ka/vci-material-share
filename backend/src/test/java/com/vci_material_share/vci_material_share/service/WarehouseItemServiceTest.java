@@ -74,8 +74,11 @@ class WarehouseItemServiceTest {
     private static final UUID SITE_ID = UUID.randomUUID();
     private static final UUID ITEM_ID = UUID.randomUUID();
     private static final Integer CATEGORY_ID = 7;
+    private static final String BUCKET_PREFIX = "http://minio.local/vci-material-share/";
     private static final String PHOTO_URL =
-            "http://minio.local/vci-material-share/products/user/1/photo.jpg";
+            BUCKET_PREFIX + "products/user/" + USER_ID + "/photo.jpg";
+    private static final String ORG_PHOTO_URL =
+            BUCKET_PREFIX + "products/organization/" + ORGANIZATION_ID + "/photo.jpg";
     private static final OffsetDateTime CREATED_AT =
             OffsetDateTime.of(2026, 1, 1, 10, 0, 0, 0, ZoneOffset.UTC);
     private static final OffsetDateTime UPDATED_AT =
@@ -201,14 +204,14 @@ class WarehouseItemServiceTest {
         when(organizationRepository.findById(ORGANIZATION_ID)).thenReturn(Optional.of(organization));
         when(organizationMemberRepository.existsByIdOrganizationIdAndIdUserId(ORGANIZATION_ID, USER_ID))
                 .thenReturn(true);
-        stubPhotosExist(PHOTO_URL);
+        stubPhotosExist(ORG_PHOTO_URL);
         when(siteRepository.findById(SITE_ID)).thenReturn(Optional.of(siteOwnedBy(organization)));
         when(categoryRepository.findById(CATEGORY_ID)).thenReturn(Optional.of(leafCategory()));
         stubPersistedItem();
         stubPersistedPhotos();
 
         WarehouseItemResponseDto result = warehouseItemService.createNewWarehouseItem(
-                request(photo(PHOTO_URL, 0)), KEYCLOAK_ID.toString(), ORGANIZATION_ID.toString());
+                request(photo(ORG_PHOTO_URL, 0)), KEYCLOAK_ID.toString(), ORGANIZATION_ID.toString());
 
         assertEquals(ORGANIZATION_ID.toString(), result.getOwnerOrganizationId());
         assertNull(result.getOwnerUserId());
@@ -241,8 +244,8 @@ class WarehouseItemServiceTest {
 
     @Test
     void savesAllPhotosKeepingRequestOrder() {
-        String secondUrl = "http://minio.local/vci-material-share/products/user/1/second.jpg";
-        String thirdUrl = "http://minio.local/vci-material-share/products/user/1/third.jpg";
+        String secondUrl = BUCKET_PREFIX + "products/user/" + USER_ID + "/second.jpg";
+        String thirdUrl = BUCKET_PREFIX + "products/user/" + USER_ID + "/third.jpg";
         User user = personalUser();
         authenticate(user);
         stubPhotosExist(PHOTO_URL, secondUrl, thirdUrl);
@@ -308,7 +311,7 @@ class WarehouseItemServiceTest {
 
     @Test
     void rejectsDuplicatePhotoSortOrders() {
-        String secondUrl = "http://minio.local/vci-material-share/products/user/1/second.jpg";
+        String secondUrl = BUCKET_PREFIX + "products/user/" + USER_ID + "/second.jpg";
         authenticate(personalUser());
         stubPhotosExist(PHOTO_URL, secondUrl);
 
@@ -333,6 +336,20 @@ class WarehouseItemServiceTest {
                         request(photo(PHOTO_URL, 1)), KEYCLOAK_ID.toString(), null));
 
         assertEquals("SortOrder должен содержать 0", exception.getMessage());
+        verifyNoInteractions(siteRepository, categoryRepository,
+                warehouseItemRepository, warehouseItemPhotoRepository);
+    }
+
+    @Test
+    void rejectsPhotoFromAnotherContext() {
+        authenticate(personalUser());
+        stubPhotosExist(ORG_PHOTO_URL);
+
+        ForbiddenException exception = assertThrows(ForbiddenException.class,
+                () -> warehouseItemService.createNewWarehouseItem(
+                        request(photo(ORG_PHOTO_URL, 0)), KEYCLOAK_ID.toString(), null));
+
+        assertEquals("Фотография принадлежит другому пользователю или организации", exception.getMessage());
         verifyNoInteractions(siteRepository, categoryRepository,
                 warehouseItemRepository, warehouseItemPhotoRepository);
     }
@@ -409,12 +426,12 @@ class WarehouseItemServiceTest {
         when(organizationRepository.findById(ORGANIZATION_ID)).thenReturn(Optional.of(organization));
         when(organizationMemberRepository.existsByIdOrganizationIdAndIdUserId(ORGANIZATION_ID, USER_ID))
                 .thenReturn(true);
-        stubPhotosExist(PHOTO_URL);
+        stubPhotosExist(ORG_PHOTO_URL);
         when(siteRepository.findById(SITE_ID)).thenReturn(Optional.of(siteOwnedBy(user)));
 
         assertThrows(BusinessException.class,
                 () -> warehouseItemService.createNewWarehouseItem(
-                        request(photo(PHOTO_URL, 0)), KEYCLOAK_ID.toString(), ORGANIZATION_ID.toString()));
+                        request(photo(ORG_PHOTO_URL, 0)), KEYCLOAK_ID.toString(), ORGANIZATION_ID.toString()));
 
         verifyNoInteractions(categoryRepository, warehouseItemRepository, warehouseItemPhotoRepository);
     }
@@ -1288,9 +1305,9 @@ class WarehouseItemServiceTest {
 
     @Test
     void replacesPhotosDeletingOnlyObsoleteFiles() {
-        String keptUrl = "http://minio.local/vci-material-share/products/user/1/kept.jpg";
-        String obsoleteUrl = "http://minio.local/vci-material-share/products/user/1/obsolete.jpg";
-        String newUrl = "http://minio.local/vci-material-share/products/user/1/new.jpg";
+        String keptUrl = BUCKET_PREFIX + "products/user/" + USER_ID + "/kept.jpg";
+        String obsoleteUrl = BUCKET_PREFIX + "products/user/" + USER_ID + "/obsolete.jpg";
+        String newUrl = BUCKET_PREFIX + "products/user/" + USER_ID + "/new.jpg";
         User user = personalUser();
         authenticate(user);
         WarehousItem item = existingItem(user);
@@ -1298,8 +1315,9 @@ class WarehouseItemServiceTest {
         WarehouseItemPhoto obsolete = storedPhoto(UUID.randomUUID(), obsoleteUrl, 1, item);
         when(warehouseItemRepository.findById(ITEM_ID)).thenReturn(Optional.of(item));
         stubPhotoReplacement(List.of(kept, obsolete));
-        when(warehousePhotoService.fileExists(keptUrl)).thenReturn(true);
-        when(warehousePhotoService.fileExists(newUrl)).thenReturn(true);
+        stubPhotosExist(keptUrl, newUrl);
+        when(warehousePhotoService.resolveObjectName(obsoleteUrl))
+                .thenReturn(extractObjectName(obsoleteUrl));
 
         WarehouseItemUpdateRequestDto dto = new WarehouseItemUpdateRequestDto();
         dto.setPhotos(List.of(photo(newUrl, 0), photo(keptUrl, 1)));
@@ -1322,13 +1340,13 @@ class WarehouseItemServiceTest {
 
     @Test
     void addsPhotosWhenItemDidNotHaveAny() {
-        String newUrl = "http://minio.local/vci-material-share/products/user/1/new.jpg";
+        String newUrl = BUCKET_PREFIX + "products/user/" + USER_ID + "/new.jpg";
         User user = personalUser();
         authenticate(user);
         WarehousItem item = existingItem(user);
         when(warehouseItemRepository.findById(ITEM_ID)).thenReturn(Optional.of(item));
         stubPhotoReplacement(List.of());
-        when(warehousePhotoService.fileExists(newUrl)).thenReturn(true);
+        stubPhotosExist(newUrl);
 
         WarehouseItemUpdateRequestDto dto = new WarehouseItemUpdateRequestDto();
         dto.setPhotos(List.of(photo(newUrl, 0)));
@@ -1387,15 +1405,17 @@ class WarehouseItemServiceTest {
 
     @Test
     void updateRemovesObsoletePhotoFilesOnlyAfterCommit() {
-        String obsoleteUrl = "http://minio.local/vci-material-share/products/user/1/obsolete.jpg";
-        String newUrl = "http://minio.local/vci-material-share/products/user/1/new.jpg";
+        String obsoleteUrl = BUCKET_PREFIX + "products/user/" + USER_ID + "/obsolete.jpg";
+        String newUrl = BUCKET_PREFIX + "products/user/" + USER_ID + "/new.jpg";
         User user = personalUser();
         authenticate(user);
         WarehousItem item = existingItem(user);
         WarehouseItemPhoto obsolete = storedPhoto(UUID.randomUUID(), obsoleteUrl, 0, item);
         when(warehouseItemRepository.findById(ITEM_ID)).thenReturn(Optional.of(item));
         stubPhotoReplacement(List.of(obsolete));
-        when(warehousePhotoService.fileExists(newUrl)).thenReturn(true);
+        stubPhotosExist(newUrl);
+        when(warehousePhotoService.resolveObjectName(obsoleteUrl))
+                .thenReturn(extractObjectName(obsoleteUrl));
 
         WarehouseItemUpdateRequestDto dto = new WarehouseItemUpdateRequestDto();
         dto.setPhotos(List.of(photo(newUrl, 0)));
@@ -1419,15 +1439,17 @@ class WarehouseItemServiceTest {
 
     @Test
     void updateSwallowsFileRemovalFailuresAfterCommit() {
-        String obsoleteUrl = "http://minio.local/vci-material-share/products/user/1/obsolete.jpg";
-        String newUrl = "http://minio.local/vci-material-share/products/user/1/new.jpg";
+        String obsoleteUrl = BUCKET_PREFIX + "products/user/" + USER_ID + "/obsolete.jpg";
+        String newUrl = BUCKET_PREFIX + "products/user/" + USER_ID + "/new.jpg";
         User user = personalUser();
         authenticate(user);
         WarehousItem item = existingItem(user);
         WarehouseItemPhoto obsolete = storedPhoto(UUID.randomUUID(), obsoleteUrl, 0, item);
         when(warehouseItemRepository.findById(ITEM_ID)).thenReturn(Optional.of(item));
         stubPhotoReplacement(List.of(obsolete));
-        when(warehousePhotoService.fileExists(newUrl)).thenReturn(true);
+        stubPhotosExist(newUrl);
+        when(warehousePhotoService.resolveObjectName(obsoleteUrl))
+                .thenReturn(extractObjectName(obsoleteUrl));
         doThrow(new RuntimeException("minio is down")).when(warehousePhotoService).removeFile(obsoleteUrl);
 
         WarehouseItemUpdateRequestDto dto = new WarehouseItemUpdateRequestDto();
@@ -1544,6 +1566,66 @@ class WarehouseItemServiceTest {
         verifyNoInteractions(warehouseItemRepository, dealRepository, warehouseItemPhotoRepository);
     }
 
+    @Test
+    void patchWithForeignPhotoInBodyIsRejectedWithoutDeletingIt() {
+        UUID userAId = UUID.randomUUID();
+        String foreignPhotoUrl = BUCKET_PREFIX + "products/user/" + userAId + "/foreign.jpg";
+
+        User userB = personalUser();
+        authenticate(userB);
+        WarehousItem item = existingItem(userB);
+        when(warehouseItemRepository.findById(ITEM_ID)).thenReturn(Optional.of(item));
+        when(warehousePhotoService.fileExists(foreignPhotoUrl)).thenReturn(true);
+        when(warehousePhotoService.resolveObjectName(foreignPhotoUrl))
+                .thenReturn("products/user/" + userAId + "/foreign.jpg");
+
+        WarehouseItemUpdateRequestDto dto = new WarehouseItemUpdateRequestDto();
+        dto.setPhotos(List.of(photo(foreignPhotoUrl, 0)));
+
+        assertThrows(ForbiddenException.class, () -> warehouseItemService.updateWarehouseItem(
+                dto, KEYCLOAK_ID.toString(), null, ITEM_ID.toString()));
+
+        verify(warehouseItemPhotoRepository, never()).deleteAllInBatch(anyList());
+        verify(warehouseItemPhotoRepository, never()).saveAll(anyList());
+        verify(warehousePhotoService, never()).removeFile(foreignPhotoUrl);
+        verify(warehouseItemRepository, never()).flush();
+    }
+
+    @Test
+    void patchReplacingLeakedForeignPhotoDoesNotDeleteUserAFileAfterCommit() {
+        UUID userAId = UUID.randomUUID();
+        String leakedPhotoUrl = BUCKET_PREFIX + "products/user/" + userAId + "/leaked.jpg";
+        String userBPhotoUrl = BUCKET_PREFIX + "products/user/" + USER_ID + "/mine.jpg";
+
+        User userB = personalUser();
+        authenticate(userB);
+        WarehousItem item = existingItem(userB);
+        WarehouseItemPhoto leakedPhoto = storedPhoto(UUID.randomUUID(), leakedPhotoUrl, 0, item);
+        when(warehouseItemRepository.findById(ITEM_ID)).thenReturn(Optional.of(item));
+        stubPhotoReplacement(List.of(leakedPhoto));
+        stubPhotosExist(userBPhotoUrl);
+        when(warehousePhotoService.resolveObjectName(leakedPhotoUrl))
+                .thenReturn(extractObjectName(leakedPhotoUrl));
+
+        WarehouseItemUpdateRequestDto dto = new WarehouseItemUpdateRequestDto();
+        dto.setPhotos(List.of(photo(userBPhotoUrl, 0)));
+
+        TransactionSynchronizationManager.initSynchronization();
+        try {
+            warehouseItemService.updateWarehouseItem(
+                    dto, KEYCLOAK_ID.toString(), null, ITEM_ID.toString());
+
+            List<TransactionSynchronization> syncs =
+                    TransactionSynchronizationManager.getSynchronizations();
+            assertEquals(0, syncs.size());
+            syncs.forEach(TransactionSynchronization::afterCommit);
+        } finally {
+            TransactionSynchronizationManager.clearSynchronization();
+        }
+
+        verify(warehousePhotoService, never()).removeFile(leakedPhotoUrl);
+    }
+
     // --- fixtures ------------------------------------------------------------
 
     private static WarehousItem existingItem(User owner) {
@@ -1607,10 +1689,6 @@ class WarehouseItemServiceTest {
         return Request.builder().deadlineAt(UPDATED_AT).build();
     }
 
-    /**
-     * Имитирует сохранение набора фотографий: первый запрос отдаёт старый набор,
-     * последующие — новый, как это было бы после flush в БД.
-     */
     private void stubPhotoReplacement(List<WarehouseItemPhoto> initialPhotos) {
         List<WarehouseItemPhoto> currentPhotos = new ArrayList<>(initialPhotos);
         when(warehouseItemPhotoRepository.findAllByItemId(ITEM_ID))
@@ -1631,7 +1709,14 @@ class WarehouseItemServiceTest {
     private void stubPhotosExist(String... urls) {
         for (String url : urls) {
             when(warehousePhotoService.fileExists(url)).thenReturn(true);
+            when(warehousePhotoService.resolveObjectName(url))
+                    .thenReturn(extractObjectName(url));
         }
+    }
+
+    private static String extractObjectName(String url) {
+        int idx = url.indexOf(BUCKET_PREFIX);
+        return idx >= 0 ? url.substring(idx + BUCKET_PREFIX.length()) : url;
     }
 
     private void stubPersistedItem() {
