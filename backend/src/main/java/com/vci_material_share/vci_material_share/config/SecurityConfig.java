@@ -68,6 +68,7 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.PATCH, "/api/v1/auth/me").authenticated()
                         .requestMatchers("/api/v1/organisations/**", "/api/v1/dashboard/**", "/api/v1/purchases/**",
                                 "/api/v1/orders/**", "/api/v1/deals/**", "/api/v1/admin/**").authenticated()
+                        .requestMatchers(HttpMethod.GET, "/api/v1/categories").permitAll()
                         .requestMatchers("/api/v1/offers").permitAll()
                         .requestMatchers("/api/v1/auth/**").permitAll()
                         .requestMatchers("/docs", "/docs/**", "/swagger-ui/**", "/v3/api-docs/**").permitAll()
