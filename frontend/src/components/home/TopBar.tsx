@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Link, useLocation } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../auth/AuthContext';
 import { redirectToKeycloak } from '../../auth/keycloak';
 import { saveReturnPath } from '../../auth/returnPath';
@@ -10,9 +10,16 @@ import { Icon } from './ui';
 
 type TopBarMode = 'desktop' | 'mobile';
 
-export const TopBar: React.FC<{ mode?: TopBarMode }> = ({ mode = 'desktop' }) => {
+interface TopBarProps {
+  mode?: TopBarMode;
+  newYearEnabled: boolean;
+  onToggleNewYear: () => void;
+}
+
+export const TopBar: React.FC<TopBarProps> = ({ mode = 'desktop', newYearEnabled, onToggleNewYear }) => {
   const { status, me, logout } = useAuth();
   const location = useLocation();
+  const navigate = useNavigate();
   const isGuest = status === 'anonymous';
 
   const goAuth = (mode: 'login' | 'register') => {
@@ -64,10 +71,11 @@ export const TopBar: React.FC<{ mode?: TopBarMode }> = ({ mode = 'desktop' }) =>
   }, []);
 
   const bell = (
-    <button type="button" className="relative p-2 rounded-xl text-gray-700 hover:bg-gray-50" aria-label="Уведомления">
+    <Link to={me?.user?.is_admin ? '/admin/complaints' : '/#tasks'}
+      className="relative p-2 rounded-xl text-gray-700 hover:bg-gray-50" aria-label="Уведомления"
+      onClick={() => document.getElementById('tasks')?.scrollIntoView()}>
       <Icon name="bell" className="w-6 h-6" />
-      <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-red-600" />
-    </button>
+    </Link>
   );
 
   const profileMenu = (
@@ -103,13 +111,6 @@ export const TopBar: React.FC<{ mode?: TopBarMode }> = ({ mode = 'desktop' }) =>
           </Link>
           <button
             type="button"
-            className="w-full rounded-lg px-3 py-2 text-left text-sm text-gray-900 hover:bg-gray-50"
-            onClick={() => setMenuOpen(false)}
-          >
-            Настройки
-          </button>
-          <button
-            type="button"
             onClick={() => void logout()}
             className="w-full rounded-lg px-3 py-2 text-left text-sm font-medium text-red-600 hover:bg-red-50"
           >
@@ -120,12 +121,26 @@ export const TopBar: React.FC<{ mode?: TopBarMode }> = ({ mode = 'desktop' }) =>
     </div>
   );
 
+  const newYearToggle = (
+    <button
+      type="button"
+      aria-label="Новогоднее оформление"
+      aria-pressed={newYearEnabled}
+      title="Новогоднее оформление"
+      onClick={onToggleNewYear}
+      className="grid size-9 shrink-0 place-items-center rounded-xl text-sm hover:bg-gray-50 focus-visible:outline-2 focus-visible:outline-green-600 aria-pressed:bg-green-50 md:size-10"
+    >
+      <span aria-hidden="true" className={newYearEnabled ? '' : 'grayscale'}>❄️</span>
+    </button>
+  );
+
   if (mode === 'mobile') {
     return (
       <div className="flex items-center gap-1">
-        <button type="button" className="p-2 rounded-xl text-gray-700 hover:bg-gray-50" aria-label="Поиск">
+        <Link to="/map" className="p-2 rounded-xl text-gray-700 hover:bg-gray-50" aria-label="Поиск">
           <Icon name="search" className="w-5 h-5" />
-        </button>
+        </Link>
+        {newYearToggle}
         {isGuest ? guestActions : (
           <>
             {bell}
@@ -141,19 +156,24 @@ export const TopBar: React.FC<{ mode?: TopBarMode }> = ({ mode = 'desktop' }) =>
       {!isHome && (
         <h1 className="text-lg font-medium text-gray-900 whitespace-nowrap shrink-0">{title}</h1>
       )}
-      <label className="flex-1 min-w-0 flex items-center gap-2 h-10 px-3 rounded-xl border border-gray-200 bg-gray-50 text-sm text-gray-500">
+      <form role="search" onSubmit={event => {
+        event.preventDefault();
+        const q = String(new FormData(event.currentTarget).get('q') ?? '').trim();
+        navigate(q ? '/map?q=' + encodeURIComponent(q) : '/map');
+      }} className="flex-1 min-w-0 flex items-center gap-2 h-10 px-3 rounded-xl border border-gray-200 bg-gray-50 text-sm text-gray-500">
         <Icon name="search" className="w-4 h-4 shrink-0" />
         <input
           type="search"
-          placeholder="Поиск"
+          placeholder="Поиск материалов" name="q" maxLength={100} aria-label="Поиск материалов на карте"
           className="w-full bg-transparent outline-none text-gray-900 placeholder:text-gray-500"
         />
-      </label>
+      </form>
+      {newYearToggle}
       {isGuest ? (
         guestActions
       ) : (
         <>
-          <ContextSwitcher className="h-10 rounded-xl border border-gray-200 bg-white px-3 text-sm text-gray-900" />
+          <ContextSwitcher className="h-10 max-w-48 rounded-xl border border-gray-200 bg-white px-3 text-sm text-gray-900" />
           {bell}
           {profileMenu}
         </>

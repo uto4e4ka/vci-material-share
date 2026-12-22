@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
+import { useApiFailure } from '../hooks/useApi';
 import { apiFetch } from '../api/client';
 import { useAuth } from '../auth/AuthContext';
-import { menuRoleFromAuth } from '../config/nav';
 import { SitesContext } from './SitesContext';
 import type { OrganizationOption } from './SitesContext';
 
@@ -15,7 +15,7 @@ type OrganizationsState =
 // Это серверный источник вариантов, а не организации из mockDashboard.
 export function SitesContextProvider({ children }: { children: ReactNode }) {
   const { status, me } = useAuth();
-  const enabled = status === 'authenticated' && menuRoleFromAuth(me?.user) === 'user';
+  const enabled = status === 'authenticated' && !!me?.user && !me.user.blocked_at;
   return (
     <SessionContext key={enabled ? me?.user?.id : 'anonymous'} enabled={enabled}>
       {children}
@@ -24,6 +24,7 @@ export function SitesContextProvider({ children }: { children: ReactNode }) {
 }
 
 function SessionContext({ children, enabled }: { children: ReactNode; enabled: boolean }) {
+  const failure = useApiFailure();
   const beforeContextChangeRef = useRef<(() => boolean) | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
   const [revision, setRevision] = useState(0);
@@ -39,13 +40,16 @@ function SessionContext({ children, enabled }: { children: ReactNode; enabled: b
           || response.items.some((item) => !item || typeof item.id !== 'string' || !item.id || typeof item.name !== 'string')) {
           throw new Error('Некорректный ответ организаций');
         }
+        setSelected(id => response.items.some(item => item.id === id && !item.blocked_at) ? id : null);
         setState({ status: 'ready', items: response.items });
       })
-      .catch(() => {
-        if (!controller.signal.aborted) setState({ status: 'error', items: [] });
+      .catch((error) => {
+        if (controller.signal.aborted) return;
+        failure(error);
+        setState(prev => ({ status: 'error', items: prev.items }));
       });
     return () => controller.abort();
-  }, [enabled, revision]);
+  }, [enabled, revision, failure]);
 
   // Никогда не используем произвольный id, отсутствующий в серверном списке.
   const organizationId = state.items.some((item) => item.id === selected) ? selected : null;
@@ -60,10 +64,10 @@ function SessionContext({ children, enabled }: { children: ReactNode; enabled: b
       selectOrganization: (id) => {
         if (id === organizationId) return;
         if (beforeContextChangeRef.current && !beforeContextChangeRef.current()) return;
-        if (id === null || state.items.some((item) => item.id === id)) setSelected(id);
+        if (id === null || state.items.some((item) => item.id === id && !item.blocked_at)) setSelected(id);
       },
       retryOrganizations: () => {
-        setState({ status: 'loading', items: [] });
+        setState(prev => ({ status: 'loading', items: prev.items }));
         setRevision((value) => value + 1);
       },
     }}>

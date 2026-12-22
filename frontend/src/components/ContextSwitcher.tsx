@@ -17,7 +17,7 @@ export function ContextSwitcher({ className }: { className?: string }) {
       >
         <option value="personal">Личный</option>
         {context.organizations.map((organization) => (
-          <option key={organization.id} value={organization.id}>{organization.name}</option>
+          <option key={organization.id} value={organization.id} disabled={!!organization.blocked_at}>{organization.name}{organization.blocked_at && ' (заблокирована)'}</option>
         ))}
       </select>
       {context.organizationsLoading && <span role="status" className="text-xs text-gray-500">Загрузка организаций…</span>}

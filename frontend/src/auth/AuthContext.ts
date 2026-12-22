@@ -30,6 +30,7 @@ export interface AuthContextValue {
   status: AuthStatus;
   me: MeResponse | null;
   refresh: () => Promise<AuthStatus>;
+  expireSession?: () => void;
   logout: () => Promise<void>;
 }
 

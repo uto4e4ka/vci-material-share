@@ -1,0 +1,50 @@
+.new-year-garland {
+  background: linear-gradient(to bottom, rgb(22 163 74 / 16%) 1px, transparent 1px);
+}
+
+.new-year-garland span {
+  position: absolute;
+  top: 2px;
+  width: 4px;
+  height: 5px;
+  border-radius: 50%;
+  background: #eab768;
+  box-shadow: 0 0 5px 1px rgb(234 183 104 / 42%);
+  opacity: 0.75;
+  animation: new-year-twinkle 4s ease-in-out infinite alternate;
+}
+
+.new-year-garland span:nth-child(3n) {
+  top: 4px;
+  background: #e5a487;
+}
+
+.new-year-snow span {
+  position: absolute;
+  top: -8px;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 0 0 1px rgb(100 116 139 / 20%);
+  opacity: 0.45;
+  animation: new-year-fall linear infinite;
+}
+
+@keyframes new-year-twinkle {
+  from { opacity: 0.5; }
+  to { opacity: 0.95; }
+}
+
+@keyframes new-year-fall {
+  to { transform: translate(var(--snow-drift), calc(100dvh + 16px)); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .new-year-garland span {
+    animation: none;
+  }
+
+  .new-year-snow {
+    display: none;
+  }
+}
