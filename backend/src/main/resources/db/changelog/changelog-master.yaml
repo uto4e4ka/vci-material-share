@@ -5,5 +5,3 @@ databaseChangeLog:
       file: db/changelog/sql/seed-categories.sql
   - include:
       file: db/changelog/sql/seed-demo.sql
-  - include:
-      file: db/changelog/sql/seed-demo-2.sql

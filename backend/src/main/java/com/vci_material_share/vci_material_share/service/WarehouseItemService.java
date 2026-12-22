@@ -132,9 +132,12 @@ public class WarehouseItemService {
         Set<String> keptUrls = photos.stream()
                 .map(WarehouseItemPhotoRequestDto::getUrl)
                 .collect(Collectors.toSet());
+
+        String expectedPrefix = resolveExpectedPhotoPrefix(context);
         List<String> obsoleteUrls = oldPhotos.stream()
                 .map(WarehouseItemPhoto::getUrl)
                 .filter(url -> !keptUrls.contains(url))
+                .filter(url -> isOwnedByContext(url, expectedPrefix))
                 .distinct()
                 .toList();
 
@@ -148,6 +151,61 @@ public class WarehouseItemService {
         if (!obsoleteUrls.isEmpty()) {
             runAfterCommit(() -> obsoleteUrls.forEach(warehousePhotoService::removeFile));
         }
+    }
+
+    private void validatePhoto(List<WarehouseItemPhotoRequestDto> dto, SiteContextDto context) {
+        if (dto == null || dto.isEmpty()) {
+            throw new BusinessException("Нужна хотя бы одна фотография");
+        }
+
+        Set<String> urls = dto.stream()
+                .map(WarehouseItemPhotoRequestDto::getUrl)
+                .collect(Collectors.toSet());
+        if (urls.size() != dto.size()) {
+            throw new BusinessException("URL фотографий должны быть уникальными");
+        }
+
+        String expectedPrefix = resolveExpectedPhotoPrefix(context);
+
+        dto.forEach(photo -> {
+            if (!warehousePhotoService.fileExists(photo.getUrl())) {
+                throw new NotFoundException("Photo with url: " + photo.getUrl() + " not found");
+            }
+            String objectName = warehousePhotoService.resolveObjectName(photo.getUrl());
+            if (!objectName.startsWith(expectedPrefix)) {
+                log.warn("Photo '{}' does not belong to current context '{}'", photo.getUrl(), expectedPrefix);
+                throw new ForbiddenException("Фотография принадлежит другому пользователю или организации");
+            }
+        });
+
+        Set<Short> photoSet = dto.stream()
+                .map(WarehouseItemPhotoRequestDto::getSortOrder)
+                .collect(Collectors.toSet());
+        if (photoSet.size() != dto.size()) {
+            throw new BusinessException("Значение SortOrder должны быть уникальными");
+        }
+        if (!photoSet.contains(Short.valueOf((short) 0))) {
+            throw new BusinessException("SortOrder должен содержать 0");
+        }
+    }
+
+    private boolean isOwnedByContext(String url, String expectedPrefix) {
+        if (url == null || url.isBlank()) {
+            return false;
+        }
+        try {
+            String objectName = warehousePhotoService.resolveObjectName(url);
+            return objectName != null && objectName.startsWith(expectedPrefix);
+        } catch (RuntimeException e) {
+            log.warn("Skip deleting photo '{}' during replacePhotos: cannot verify ownership", url, e);
+            return false;
+        }
+    }
+
+    private String resolveExpectedPhotoPrefix(SiteContextDto context) {
+        return context.getOrganization() != null
+                ? "products/organization/" + context.getOrganization().getId() + "/"
+                : "products/user/" + context.getUser().getId() + "/";
     }
 
     private void runAfterCommit(Runnable action) {
@@ -306,44 +364,6 @@ public class WarehouseItemService {
             throw new NotFoundException(WAREHOUSE_ITEM_NOT_FOUND_MESSAGE);
         }
         return item;
-    }
-
-    private void validatePhoto(List<WarehouseItemPhotoRequestDto> dto, SiteContextDto context) {
-        if (dto == null || dto.isEmpty()) {
-            throw new BusinessException("Нужна хотя бы одна фотография");
-        }
-
-        Set<String> urls = dto.stream()
-                .map(WarehouseItemPhotoRequestDto::getUrl)
-                .collect(Collectors.toSet());
-        if (urls.size() != dto.size()) {
-            throw new BusinessException("URL фотографий должны быть уникальными");
-        }
-
-        String expectedPrefix = context.getOrganization() != null
-                ? "products/organization/" + context.getOrganization().getId() + "/"
-                : "products/user/" + context.getUser().getId() + "/";
-
-        dto.forEach(photo -> {
-            if (!warehousePhotoService.fileExists(photo.getUrl())) {
-                throw new NotFoundException("Photo with url: " + photo.getUrl() + " not found");
-            }
-            String objectName = warehousePhotoService.resolveObjectName(photo.getUrl());
-            if (!objectName.startsWith(expectedPrefix)) {
-                log.warn("Photo '{}' does not belong to current context '{}'", photo.getUrl(), expectedPrefix);
-                throw new ForbiddenException("Фотография принадлежит другому пользователю или организации");
-            }
-        });
-
-        Set<Short> photoSet = dto.stream()
-                .map(WarehouseItemPhotoRequestDto::getSortOrder)
-                .collect(Collectors.toSet());
-        if (photoSet.size() != dto.size()) {
-            throw new BusinessException("Значение SortOrder должны быть уникальными");
-        }
-        if (!photoSet.contains(Short.valueOf((short) 0))) {
-            throw new BusinessException("SortOrder должен содержать 0");
-        }
     }
 
     private Site validateSite(String siteId, SiteContextDto context, User user) {

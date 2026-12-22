@@ -1316,6 +1316,8 @@ class WarehouseItemServiceTest {
         when(warehouseItemRepository.findById(ITEM_ID)).thenReturn(Optional.of(item));
         stubPhotoReplacement(List.of(kept, obsolete));
         stubPhotosExist(keptUrl, newUrl);
+        when(warehousePhotoService.resolveObjectName(obsoleteUrl))
+                .thenReturn(extractObjectName(obsoleteUrl));
 
         WarehouseItemUpdateRequestDto dto = new WarehouseItemUpdateRequestDto();
         dto.setPhotos(List.of(photo(newUrl, 0), photo(keptUrl, 1)));
@@ -1412,6 +1414,8 @@ class WarehouseItemServiceTest {
         when(warehouseItemRepository.findById(ITEM_ID)).thenReturn(Optional.of(item));
         stubPhotoReplacement(List.of(obsolete));
         stubPhotosExist(newUrl);
+        when(warehousePhotoService.resolveObjectName(obsoleteUrl))
+                .thenReturn(extractObjectName(obsoleteUrl));
 
         WarehouseItemUpdateRequestDto dto = new WarehouseItemUpdateRequestDto();
         dto.setPhotos(List.of(photo(newUrl, 0)));
@@ -1444,6 +1448,8 @@ class WarehouseItemServiceTest {
         when(warehouseItemRepository.findById(ITEM_ID)).thenReturn(Optional.of(item));
         stubPhotoReplacement(List.of(obsolete));
         stubPhotosExist(newUrl);
+        when(warehousePhotoService.resolveObjectName(obsoleteUrl))
+                .thenReturn(extractObjectName(obsoleteUrl));
         doThrow(new RuntimeException("minio is down")).when(warehousePhotoService).removeFile(obsoleteUrl);
 
         WarehouseItemUpdateRequestDto dto = new WarehouseItemUpdateRequestDto();
@@ -1560,6 +1566,66 @@ class WarehouseItemServiceTest {
         verifyNoInteractions(warehouseItemRepository, dealRepository, warehouseItemPhotoRepository);
     }
 
+    @Test
+    void patchWithForeignPhotoInBodyIsRejectedWithoutDeletingIt() {
+        UUID userAId = UUID.randomUUID();
+        String foreignPhotoUrl = BUCKET_PREFIX + "products/user/" + userAId + "/foreign.jpg";
+
+        User userB = personalUser();
+        authenticate(userB);
+        WarehousItem item = existingItem(userB);
+        when(warehouseItemRepository.findById(ITEM_ID)).thenReturn(Optional.of(item));
+        when(warehousePhotoService.fileExists(foreignPhotoUrl)).thenReturn(true);
+        when(warehousePhotoService.resolveObjectName(foreignPhotoUrl))
+                .thenReturn("products/user/" + userAId + "/foreign.jpg");
+
+        WarehouseItemUpdateRequestDto dto = new WarehouseItemUpdateRequestDto();
+        dto.setPhotos(List.of(photo(foreignPhotoUrl, 0)));
+
+        assertThrows(ForbiddenException.class, () -> warehouseItemService.updateWarehouseItem(
+                dto, KEYCLOAK_ID.toString(), null, ITEM_ID.toString()));
+
+        verify(warehouseItemPhotoRepository, never()).deleteAllInBatch(anyList());
+        verify(warehouseItemPhotoRepository, never()).saveAll(anyList());
+        verify(warehousePhotoService, never()).removeFile(foreignPhotoUrl);
+        verify(warehouseItemRepository, never()).flush();
+    }
+
+    @Test
+    void patchReplacingLeakedForeignPhotoDoesNotDeleteUserAFileAfterCommit() {
+        UUID userAId = UUID.randomUUID();
+        String leakedPhotoUrl = BUCKET_PREFIX + "products/user/" + userAId + "/leaked.jpg";
+        String userBPhotoUrl = BUCKET_PREFIX + "products/user/" + USER_ID + "/mine.jpg";
+
+        User userB = personalUser();
+        authenticate(userB);
+        WarehousItem item = existingItem(userB);
+        WarehouseItemPhoto leakedPhoto = storedPhoto(UUID.randomUUID(), leakedPhotoUrl, 0, item);
+        when(warehouseItemRepository.findById(ITEM_ID)).thenReturn(Optional.of(item));
+        stubPhotoReplacement(List.of(leakedPhoto));
+        stubPhotosExist(userBPhotoUrl);
+        when(warehousePhotoService.resolveObjectName(leakedPhotoUrl))
+                .thenReturn(extractObjectName(leakedPhotoUrl));
+
+        WarehouseItemUpdateRequestDto dto = new WarehouseItemUpdateRequestDto();
+        dto.setPhotos(List.of(photo(userBPhotoUrl, 0)));
+
+        TransactionSynchronizationManager.initSynchronization();
+        try {
+            warehouseItemService.updateWarehouseItem(
+                    dto, KEYCLOAK_ID.toString(), null, ITEM_ID.toString());
+
+            List<TransactionSynchronization> syncs =
+                    TransactionSynchronizationManager.getSynchronizations();
+            assertEquals(0, syncs.size());
+            syncs.forEach(TransactionSynchronization::afterCommit);
+        } finally {
+            TransactionSynchronizationManager.clearSynchronization();
+        }
+
+        verify(warehousePhotoService, never()).removeFile(leakedPhotoUrl);
+    }
+
     // --- fixtures ------------------------------------------------------------
 
     private static WarehousItem existingItem(User owner) {
@@ -1623,10 +1689,6 @@ class WarehouseItemServiceTest {
         return Request.builder().deadlineAt(UPDATED_AT).build();
     }
 
-    /**
-     * Имитирует сохранение набора фотографий: первый запрос отдаёт старый набор,
-     * последующие — новый, как это было бы после flush в БД.
-     */
     private void stubPhotoReplacement(List<WarehouseItemPhoto> initialPhotos) {
         List<WarehouseItemPhoto> currentPhotos = new ArrayList<>(initialPhotos);
         when(warehouseItemPhotoRepository.findAllByItemId(ITEM_ID))
