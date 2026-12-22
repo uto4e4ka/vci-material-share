@@ -19,6 +19,7 @@ import org.springframework.util.MultiValueMap;
 import org.springframework.web.bind.annotation.CookieValue;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -35,6 +36,7 @@ import com.vci_material_share.vci_material_share.dto.UserDto;
 import com.vci_material_share.vci_material_share.dto.auth.MeResponse;
 import com.vci_material_share.vci_material_share.dto.auth.RegisterRequest;
 import com.vci_material_share.vci_material_share.service.RegistrationService;
+import com.vci_material_share.vci_material_share.service.ProfileService;
 
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.headers.Header;
@@ -58,6 +60,7 @@ import lombok.extern.slf4j.Slf4j;
 @Tag(name = "Авторизация", description = "Вход через Keycloak (cookie-сессия), регистрация профиля и текущий пользователь")
 public class AuthController {
     private final RegistrationService registrationService;
+    private final ProfileService profileService;
     private final RestTemplate restTemplate;
 
     @Value("${keycloak.server-url}")
@@ -117,6 +120,14 @@ public class AuthController {
             throw new ValidationException("Токен не содержит email — проверьте scope в Keycloak");
         }
         return registrationService.register(request, keycloakId, email);
+    }
+
+    @PatchMapping("/me")
+    @SecurityRequirement(name = OpenApiConfig.SECURITY_SCHEME)
+    @Operation(summary = "Изменить ФИО и телефон текущего пользователя")
+    @ApiResponse(responseCode = "409", description = "Телефон уже занят")
+    public UserDto updateProfile(@Valid @RequestBody RegisterRequest request, @AuthenticationPrincipal Jwt jwt) {
+        return profileService.update(jwt, request);
     }
 
     @GetMapping("/me")

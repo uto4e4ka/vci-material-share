@@ -121,7 +121,7 @@ public class RequestMapper {
                 .title(w.getTitle())
                 .quantity(quantity)
                 .unit(w.getUnit())
-                .freeQuantity(quantity.subtract(confirmed))
+                .freeQuantity(w.getDeletedAt() == null ? quantity.subtract(confirmed) : BigDecimal.ZERO)
                 .siteId(w.getSite() != null ? w.getSite().getId() : null)
                 .siteName(w.getSite() != null ? w.getSite().getName() : null)
                 .build();

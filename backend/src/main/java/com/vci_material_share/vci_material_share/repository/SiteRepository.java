@@ -14,6 +14,9 @@ import com.vci_material_share.vci_material_share.domain.enum_custom.DealStatus;
 
 @Repository
 public interface SiteRepository extends JpaRepository<Site, UUID>, JpaSpecificationExecutor<Site> {
+    @Query(value = "SELECT id FROM sites WHERE id=:id FOR UPDATE", nativeQuery = true)
+    UUID lockForChange(UUID id);
+
     @Query("""
             SELECT COUNT(d) > 0
             FROM Deal d

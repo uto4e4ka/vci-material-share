@@ -62,6 +62,7 @@ public class WarehouseItemService {
         var context = userAccessValidator.resolveContext(organizationId, keycloakId);
 
         // уже удалённая позиция отсекается здесь же: 404
+        warehouseItemRepository.lockForChange(UuidUtils.parseUuid(itemId, "warehouseItemId"));
         WarehousItem item = findWarehouseItemInContext(itemId, context);
         validateWarehouseDeals(item.getId(), DELETE_WITH_DEALS_MESSAGE);
 
@@ -86,6 +87,7 @@ public class WarehouseItemService {
         userAccessValidator.requireNotAdmin(user);
         var context = userAccessValidator.resolveContext(orgId, keycloakId);
 
+        warehouseItemRepository.lockForChange(UuidUtils.parseUuid(warehouseId, "warehouseItemId"));
         WarehousItem item = findWarehouseItemInContext(warehouseId, context);
         validateWarehouseDeals(item.getId(), UPDATE_WITH_DEALS_MESSAGE);
 

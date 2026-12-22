@@ -74,7 +74,7 @@ public class Order {
     @Column(name = "vehicle_type")
     private VehicleType vehicleType;
 
-    @Column(name = "destination_location", nullable = false)
+    @Column(name = "destination_location")
     @JdbcTypeCode(SqlTypes.GEOGRAPHY)
     private Point destinationLocation;
 
