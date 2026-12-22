@@ -1,3 +1,4 @@
+
 INSERT INTO users (
     id,
     keycloak_id,
@@ -12,8 +13,8 @@ INSERT INTO users (
              '+79000000001',
              'Демонстрационный Продавец',
              false
-         )
-    ON CONFLICT (id) DO NOTHING;
+         );
+
 
 INSERT INTO sites (
     id,
@@ -31,8 +32,8 @@ INSERT INTO sites (
              'г. Самара, Склад Северный, цех 3, ворота 2',
              ST_SetSRID(ST_MakePoint(50.1002, 53.1959), 4326)::geography,
              true
-         )
-    ON CONFLICT (id) DO NOTHING;
+         );
+
 
 INSERT INTO warehouse_items (
     id, owner_user_id, owner_org_id, created_by, category_id, site_id,
@@ -73,8 +74,8 @@ INSERT INTO warehouse_items (
           'Под навесом на деревянных поддонах',
           true,
           false
-      )
-    ON CONFLICT (id) DO NOTHING;
+      );
+
 
 INSERT INTO warehouse_items (
     id, owner_user_id, owner_org_id, created_by, category_id, site_id,
@@ -115,8 +116,8 @@ INSERT INTO warehouse_items (
           'Крытый склад',
           false,
           false
-      )
-    ON CONFLICT (id) DO NOTHING;
+      );
+
 
 INSERT INTO requests (
     id, kind, owner_user_id, owner_org_id, created_by, status,
@@ -134,8 +135,7 @@ INSERT INTO requests (
              NULL, NULL, NULL,
              true,
              true
-         )
-    ON CONFLICT (id) DO NOTHING;
+         );
 
 INSERT INTO request_items (
     id, request_id, kind, request_status,
@@ -150,8 +150,7 @@ INSERT INTO request_items (
              NULL, NULL, NULL,
              54000.00,
              0.50
-         )
-    ON CONFLICT (id) DO NOTHING;
+         );
 
 INSERT INTO requests (
     id, kind, owner_user_id, owner_org_id, created_by, status,
@@ -171,8 +170,7 @@ INSERT INTO requests (
              NULL, NULL, NULL,
              true,
              false
-         )
-    ON CONFLICT (id) DO NOTHING;
+         );
 
 INSERT INTO request_items (
     id, request_id, kind, request_status,
@@ -187,5 +185,4 @@ INSERT INTO request_items (
              NULL, NULL, NULL,
              320.00,
              10.00
-         )
-    ON CONFLICT (id) DO NOTHING;
+         );

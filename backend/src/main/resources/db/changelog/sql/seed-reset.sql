@@ -2,7 +2,6 @@
 -- использовать с осторожностью
 -- Сброс пользовательских и доменных данных перед повторным прогоном сида.
 -- Таблицы миграций (databasechangelog*) и справочник categories не затрагиваются.
---changeset Ivan:seed-root-reset
 TRUNCATE TABLE
     complaints,
   reviews,
