@@ -1,9 +1,9 @@
 .new-year-hat {
   position: absolute;
-  top: -8px;
-  left: -2px;
-  width: 31px;
-  transform: rotate(-17deg);
+  top: -10px;
+  left: 50%;
+  width: 28px;
+  transform: translateX(-44%);
   pointer-events: none;
   filter: drop-shadow(0 1px 1px rgb(15 23 42 / 30%));
 }
